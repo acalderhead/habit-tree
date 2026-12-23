@@ -252,7 +252,7 @@ const render = () => {
       <button type="button" class="d" data-a="calendar" aria-label="Choose a day"><b>${past ? fmt(day, { weekday: "long" }) : "Today"}${DOWN}</b><span>${fmt(day, { month: "long", day: "numeric", year: "numeric" })}</span></button>
       ${past ? `<button type="button" class="ib" data-a="today" aria-label="Back to today" title="Back to today">${TO_TODAY}</button>` : `<span class="ib"></span>`}
       <button type="button" class="ib" data-go="1" aria-label="Next day" ${past ? "" : "disabled"}>${RIGHT}</button></div>
-    ${meter(`${s.n} of ${s.of}`, "done", s.of ? s.n / s.of : 0, `${s.extra ? `<span>+${s.extra} extra</span>` : ""}${others.length ? `<button class="lk${soon ? " soon" : ""}" type="button" data-a="others">${soon ? `${soon} due soon` : waiting ? `${waiting} more open` : "More"}</button>` : ""}`)}
+    ${meter(s.n, `of ${s.of}`, s.of ? s.n / s.of : 0, `${s.extra ? `<span>+${s.extra} extra</span>` : ""}${others.length ? `<button class="lk${soon ? " soon" : ""}" type="button" data-a="others">${soon ? `${soon} due soon` : waiting ? `${waiting} more open` : "More"}${RIGHT}</button>` : ""}`)}
     ${paid ? meter(money(s.got), `of ${money(s.could)}`, s.could ? s.got / s.could : 0, "<span>Day</span>") + meter(money(m.got), `of ${money(m.pool)}`, m.pool ? m.got / m.pool : 0, `<span>${month}</span>`, m.pool ? m.pace / m.pool : 0) : ""}
   </section>
   <section class="card tc">${off || !showInactive ? `<div class="tb"><button class="lk" type="button" data-a="inactive" aria-pressed="${!showInactive}">${showInactive ? "Hide Inactive" : "Show Inactive"}</button></div>` : ""}${treeHtml()}${S.groups.length ? KEY_HTML : ""}</section>
@@ -319,7 +319,7 @@ const calendarSheet = first => {
   const t = today(), last = first.slice(0, 8) + String(daysIn(first)).padStart(2, "0"); let cells = "<i></i>".repeat(parse(first).getDay());
   for (let k = first; k <= last; k = add(k, 1)) {
     const s = dayStats(k), r = k > t ? 0 : dayShare(s), label = `${fmt(k, { weekday: "long", month: "long", day: "numeric" })}${k > t ? "" : `: ${s.n} of ${s.of} done`}`;
-    cells += `<button type="button" data-day="${k}" class="${r > 0.5 ? "hi" : ""}${k === day ? " sel" : ""}${k === t ? " now" : ""}" ${r ? `style="background:${lvl(r)}"` : ""} ${k > t ? "disabled" : ""} aria-label="${label}">${+k.slice(8)}</button>`;
+    cells += `<button type="button" data-day="${k}" class="${k === day ? "sel" : k === t ? "now" : ""}" ${k > t ? "" : `style="--r:${Math.round(r * 45)}%"`} ${k > t ? "disabled" : ""} aria-label="${label}">${+k.slice(8)}</button>`;
   }
   show(`<div class="shd"><button type="button" class="ib" data-month="-1" aria-label="Previous month">${LEFT}</button><h2>${fmt(first, { month: "long", year: "numeric" })}</h2><button type="button" class="ib" data-month="1" aria-label="Next month" ${last >= t ? "disabled" : ""}>${RIGHT}</button></div>
   <div class="cal">${[..."SMTWTFS"].map(x => `<span>${x}</span>`).join("")}${cells}</div>`);

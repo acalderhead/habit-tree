@@ -100,7 +100,7 @@ def test_value_change_keeps_past(new_app, server):
     assert app.total() == "$12 total"
     assert app.stored()["habits"][0]["past"] == [{"to": day(-1), "value": 2}]
     app.click("[data-go='-1']")
-    assert app.earned()[:2] == ["2 of 2 done", "$3 of $3 Day"]
+    assert app.earned()[:2] == ["2 of 2", "$3 of $3 Day"]
 
 
 def test_past_day_is_locked(new_app, server):
@@ -282,9 +282,9 @@ def test_top_card(new_app, server):
     app = new_app(json.dumps(state), now="2026-12-23T12:00:00")
     height = lambda: app.page.locator(".top-card").bounding_box()["height"]
     today = height()
-    assert app.earned() == ["0 of 1 done 1 more open", "$0 of $1.79 Day", "$5.38 of $50 December"]
+    assert app.earned() == ["0 of 1 1 more open", "$0 of $1.79 Day", "$5.38 of $50 December"]
     app.click("[data-a=others]", "#sheet [data-t=w1]", "#sheet [data-t=o1]", "[data-a=close]")
-    assert app.earned()[0] == "0 of 1 done +2 extra More"
+    assert app.earned()[0] == "0 of 1 +2 extra More"
     assert app.stored()["log"]["2026-12-23"] == ["w1", "o1"]
     for step in ["[data-go='-1']", "[data-a=unlock]", "[data-a=lock]", "[data-a=today]"]:
         app.click(step)
@@ -310,6 +310,8 @@ def test_calendar(new_app, server):
     app.click("[data-a=calendar]")
     assert app.page.locator(".cal [data-day='2026-12-24']").is_disabled()
     assert app.page.locator("[data-month='1']").is_disabled()
+    looks = app.page.evaluate("[...document.querySelectorAll('.cal button')].map(b => { const c = getComputedStyle(b); return c.color + c.fontWeight + c.fontSize + c.opacity; })")
+    assert len(looks) == 31 and len(set(looks)) == 1
     app.click("[data-month='-1']", ".cal [data-day='2026-11-15']")
     assert "November 15, 2026" in app.page.locator(".day .d").inner_text()
     assert app.page.locator("#sheet").is_hidden()
