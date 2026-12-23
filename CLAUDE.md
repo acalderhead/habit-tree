@@ -1,0 +1,86 @@
+# Habit Tree
+
+Personal, mobile-first habit tracker. Static PWA on GitHub Pages: no build step, no dependencies, no backend. See [README.md](README.md) for the file list and publishing steps.
+
+## Invariants
+
+- Never overwrite stored data you could not read. `localStorage` is the only copy, so `load()` sets unreadable data aside under `habitTree.v1.unreadable`.
+- Keep existing `habitTree.v1` data and old backups loading. New fields are optional, and `valid()` accepts their absence.
+- When you add a field, update `valid()`. It guards both load and import: too loose and a bad backup breaks the app, too strict and real data gets set aside.
+- Past earnings do not change when a habit's value changes. Read values with `valueOn(habit, day)`, never `habit.value`, for anything tied to a date.
+- A monthly bonus is a ceiling, never exceeded. `bonusTo()` applies the cap. A new amount is stored under the current month, so earlier months keep theirs.
+- Inactive habits never count against the user: they have no status, no due count, and no bonus.
+- Keep personal data out of the repository. `starter.json` is ignored by git, and GitHub Pages is public.
+- Use `ask()` for dialogs, never `alert()` or `confirm()`. The claude.ai preview blocks them.
+- Archive, never delete. A completed habit counts on its day even after it or its group is archived, so day totals and the all-time total agree.
+- Build day keys with `dkey()`, never `toISOString()`. Keys are local dates; UTC moves evening check-offs to the next day.
+- Past days are locked until the user unlocks that one day. Changing day locks it again.
+- Bump `VERSION` in `sw.js` when any app file changes. Add new app files to `FILES`, or they are missing offline.
+- Touch only caches that start with `habit-tree-`. Other projects on the same `github.io` address share the origin.
+- Escape user text with `esc()`. The UI is built from HTML strings.
+
+## Verify a change
+
+```
+pip install playwright
+playwright install chromium
+python tests/test_app.py
+```
+
+To run some tests only, add parts of their names: `python tests/test_app.py bonus status`.
+
+Add a test for each behavior change. The suite uses Chromium only, so check layout and install behavior on a phone.
+
+The service worker registers on https only. Local runs do not use it unless a test registers it.
+
+## Data
+
+```
+{ v: 1, sample: bool, title?, about?,
+  groups:   [{ id, name, order, archived, archivedOn?, about?, areas?: [{ name, about? }] }],
+  habits:   [{ id, name, groupId, value, order, archived, created, archivedOn?, past?,
+               kind?, cadence?, spans?, bonus?, area?, about?, code?, due?, follows? }],
+  log:      { "YYYY-MM-DD": [habitId, ...] },
+  reports?: { "YYYY-MM-DD": { habitId: { note?, pct? } } } }
+```
+
+- `kind`: `"okr"` is reported as a percent. Without it, the habit is a KPI that gets checked off.
+- `cadence`: `daily` (the default), `weekly`, `biweekly`, or `monthly`. Weeks start on Sunday. Only the first check-off in a period counts toward a bonus.
+- `spans`: when the habit was active, as `{ from, to? }`. Without it, active since `created`. An empty list means never active.
+- `bonus`: `{ "YYYY-MM": { amount, pct } }` or `{ amount, days }`. `amount` is the most a month can pay. It is reached at `pct` percent of the month, or at `days` times. The rate is `amount` divided by that count.
+- `follows`: the habit to finish before this one starts. Finishing it offers to activate this one.
+- `value`: older field, dollars per day. The form shows it only for habits that already have one.
+- `past`: earlier values, oldest first, as `{ to, value }`. `to` is the last day that value applied.
+- `archivedOn`: first day the item is hidden. Items archived before this field existed do not have it.
+
+## Status
+
+`status()` works it out for the day on screen:
+
+- Daily: points behind the pace needed for the full amount. Up to 5 is on track, up to 15 is at risk, more is off track. Habits without a bonus use 90% of the month.
+- Weekly and longer: one full period missed in a row is at risk, two or more is off track.
+- OKR: "In progress", or the daily point rule against `due` when it is set. 100% is complete.
+
+## Design rules
+
+- In the tree, circles are KPIs, diamonds are OKRs, color is status, a filled node is done, and small gray nodes are inactive.
+- Below 960 px, the tree is indented and nodes open in the sheet. From 960 px, it runs left to right and nodes open in the side panel.
+
+- Type sizes: 13, 15, 17, 22 px. Form inputs are 16 px.
+- Spacing: the `--s1` to `--s5` variables only.
+- Labels left, values right. Stack fields that hold more than one value.
+- Title case for noun labels.
+- No clutter. Prefer removing an element to adding one.
+
+## Conventions
+
+- Change files on a new branch and merge it. Never commit directly to `main`.
+- camelCase in JavaScript, snake_case elsewhere.
+- American spelling. No em dashes in any text.
+- Keep it DRY and simple. Do not add a framework, a build step, or a runtime dependency.
+
+## Open items
+
+- Undecided: whether the edit form gets a "Fix Past Days Too" option. A mistyped value cannot be corrected for earlier days today.
+- Known gap: if the app stays in the foreground past midnight, check-offs do nothing until the user changes day or reopens the app.
+- Known gap: a past day with no habits shows empty groups and no explanation.

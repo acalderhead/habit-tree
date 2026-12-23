@@ -1,0 +1,301 @@
+"""Browser checks for Habit Tree. Run from anywhere: python tests/test_app.py [part of a test name ...]"""
+import json
+import sys
+import threading
+from datetime import date, timedelta
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+KEY = "habitTree.v1"
+
+
+class Handler(SimpleHTTPRequestHandler):
+    # Windows can map .js to text/plain, which blocks the service worker, and .md to nothing, which starts a download
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".css": "text/css", ".md": "text/plain"}
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        # a private starter.json on this computer must not change the tests
+        if self.path.startswith("/starter.json"):
+            return self.send_error(404)
+        super().do_GET()
+
+
+def day(offset):
+    return (date.today() + timedelta(offset)).isoformat()
+
+
+def sample_state():
+    habit = {"groupId": "g1", "archived": False, "created": day(-10)}
+    return {
+        "v": 1,
+        "sample": False,
+        "groups": [{"id": "g1", "name": "Health", "order": 0, "archived": False}],
+        "habits": [
+            {"id": "h1", "name": "Walk", "value": 2, "order": 0, **habit},
+            {"id": "h2", "name": "Read", "value": 1, "order": 1, **habit},
+        ],
+        "log": {day(-3): ["h1", "h2"], day(-2): ["h1"], day(-1): ["h1", "h2"]},
+    }
+
+
+class App:
+    def __init__(self, browser, url, raw=None, width=375, now=None):
+        context = browser.new_context(viewport={"width": width, "height": 812}, accept_downloads=True)
+        self.page = context.new_page()
+        self.errors = []
+        self.page.on("pageerror", lambda e: self.errors.append(str(e)))
+        if now:
+            self.page.clock.set_fixed_time(now)
+        if raw is not None:
+            self.page.goto(url + "README.md")  # same origin, without starting the app
+            self.page.evaluate("([k, r]) => localStorage.setItem(k, r)", [KEY, raw])
+        self.page.goto(url)
+
+    def click(self, *selectors):
+        for selector in selectors:
+            self.page.click(selector)
+
+    def stored(self):
+        return json.loads(self.page.evaluate("k => localStorage.getItem(k)", KEY))
+
+    def total(self):
+        return self.page.locator(".total").inner_text()
+
+    def earned(self):
+        return self.page.locator(".earn").inner_text().replace("\n", " ")
+
+    def names(self):
+        return self.page.locator(".nm").all_inner_texts()
+
+    def set_value(self, habit_id, value):
+        self.click(f"[data-h={habit_id}]", f"[data-edit={habit_id}]")
+        self.page.fill("[name=value]", str(value))
+        self.click("[type=submit]", "[data-a=close]")
+
+    def import_file(self, content):
+        self.click("[data-a=settings]")
+        self.page.set_input_files("#imp", files=[{"name": "b.json", "mimeType": "application/json", "buffer": content}])
+        self.page.wait_for_timeout(300)
+
+    def download(self, selector):
+        with self.page.expect_download() as info:
+            self.click(selector)
+        return Path(info.value.path()).read_bytes()
+
+
+def test_value_change_keeps_past(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    app.set_value("h1", 5)
+    assert app.total() == "$8 total"
+    app.click("[data-t=h1]")
+    assert app.total() == "$13 total"
+    app.set_value("h1", 4)
+    assert app.total() == "$12 total"
+    assert app.stored()["habits"][0]["past"] == [{"to": day(-1), "value": 2}]
+    app.click("[data-go='-1']")
+    assert app.earned() == "$3 2 of 2 done"
+
+
+def test_past_day_is_locked(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    app.click("[data-go='-1']")
+    assert app.page.locator("[data-t=h1]").is_disabled()
+    app.click("[data-a=unlock]", "[data-t=h1]")
+    assert app.stored()["log"][day(-1)] == ["h2"]
+
+
+def test_archived_habit_stays_in_past(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    app.click("[data-h=h2]", "[data-edit=h2]", "[data-arch=h2]", "[data-a=yes]", "[data-a=close]")
+    assert app.names() == ["Walk"] and app.total() == "$8 total"
+    app.click("[data-go='-1']")
+    assert app.names() == ["Walk", "Read"]
+
+
+def test_archived_group_stays_in_past_and_restores(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    app.click("[data-a=manage]", "[data-gedit=g1]", "[data-arch=g1]", "[data-a=yes]", "[data-a=close]")
+    assert app.names() == []
+    app.click("[data-go='-1']")
+    assert app.names() == ["Walk", "Read"]
+    app.click("[data-a=manage]", "[data-unarch=g1]", "[data-a=close]", "[data-a=today]")
+    assert app.names() == ["Walk", "Read"]
+
+
+def test_bad_import_changes_nothing(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    app.import_file(b'{"v":1,"habits":[]}')
+    assert app.stored() == sample_state()
+
+
+def test_backup_round_trip(new_app, server):
+    source = new_app(json.dumps(sample_state()))
+    source.click("[data-a=settings]")
+    target = new_app()
+    target.import_file(source.download("[data-a=export]"))
+    target.click("[data-a=yes]")
+    assert target.stored() == sample_state()
+
+
+def test_unreadable_data_is_set_aside(new_app, server):
+    raw = json.dumps(sample_state())[:-5]
+    app = new_app(raw)
+    app.click("[data-a=settings]")
+    assert app.download("[data-a=getbad]").decode() == raw
+
+
+def test_clear_sample(new_app, server):
+    app = new_app()
+    assert len(app.names()) == 6
+    app.click("[data-a=settings]", "[data-a=clearsample]", "[data-a=yes]")
+    assert app.stored()["habits"] == []
+
+
+MONTH_END = "2026-12-31T12:00:00"
+
+
+def december(count):
+    return [f"2026-12-{n:02d}" for n in range(1, count + 1)]
+
+
+def plan(days=(), **fields):
+    """One habit in a fixed December, done on the given days."""
+    habit = {"id": "h1", "name": "Walk", "groupId": "g1", "value": 0, "order": 0, "archived": False, "created": "2026-11-01", **fields}
+    groups = [{"id": "g1", "name": "Health", "order": 0, "archived": False}]
+    return {"v": 1, "sample": False, "groups": groups, "habits": [habit], "log": {d: ["h1"] for d in days}}
+
+
+def bonus(amount, **full):
+    return {"bonus": {"2026-12": {"amount": amount, **full}}}
+
+
+def test_bonus_pays_a_daily_rate_up_to_the_cap(new_app, server):
+    # 50 / (90% of 31 days) is 1.79 a day; 28 days reach the full amount and a perfect month pays no more
+    for count, total in [(1, "$1.79"), (20, "$35.84"), (27, "$48.39"), (28, "$50"), (31, "$50")]:
+        app = new_app(json.dumps(plan(december(count), **bonus(50, pct=90))), now=MONTH_END)
+        assert app.total() == f"{total} total", (count, app.total())
+    app = new_app(json.dumps(plan(december(25), **bonus(30, days=20))), now=MONTH_END)
+    assert app.total() == "$30 total"
+
+
+def test_bonus_counts_a_week_once(new_app, server):
+    app = new_app(json.dumps(plan(["2026-12-07", "2026-12-08"], cadence="weekly", **bonus(20, days=4))), now=MONTH_END)
+    assert app.total() == "$5 total"
+
+
+def test_bonus_change_keeps_past_months(new_app, server):
+    app = new_app(json.dumps(plan(december(20), **bonus(50, pct=90))), now="2027-01-05T12:00:00")
+    app.click("[data-h=h1]", "[data-edit=h1]")
+    app.page.fill("[name=amount]", "100")
+    app.click("[type=submit]", "[data-a=close]")
+    assert app.total() == "$35.84 total"
+    assert app.stored()["habits"][0]["bonus"] == {"2026-12": {"amount": 50, "pct": 90}, "2027-01": {"amount": 100, "pct": 90}}
+
+
+def test_status(new_app, server):
+    def label(state, now="2026-12-20T12:00:00"):
+        return new_app(json.dumps(state), now=now).page.locator(".mk").first.get_attribute("aria-label").split(", ")[-1]
+
+    assert label(plan(december(19))) == "On track"
+    assert label(plan(december(14))) == "At risk"
+    assert label(plan(december(10))) == "Off track"
+    assert label(plan([], spans=[])) == "Inactive"
+    assert label(plan([], spans=[{"from": "2026-12-20"}])) == "On track"
+    assert label(plan(["2026-12-14"], cadence="weekly")) == "On track"
+    assert label(plan(["2026-12-07"], cadence="weekly")) == "At risk"
+    assert label(plan(["2026-11-30"], cadence="weekly")) == "Off track"
+    assert label(plan([], kind="okr")) == "In progress"
+
+
+def test_activate_and_pause(new_app, server):
+    app = new_app(json.dumps(plan([], spans=[])), now=MONTH_END)
+    assert app.page.locator("[data-t=h1]").count() == 0
+    app.click("[data-h=h1]", "[data-activate=h1]", "[type=submit]", "[data-a=close]")
+    assert app.stored()["habits"][0]["spans"] == [{"from": "2026-12-31"}]
+    app.click("[data-t=h1]", "[data-h=h1]", "[data-pause=h1]")
+    assert app.stored()["habits"][0]["spans"] == [{"from": "2026-12-31", "to": "2026-12-31"}]
+    assert app.stored()["log"] == {"2026-12-31": ["h1"]}
+
+
+def test_report_note_and_percent(new_app, server):
+    app = new_app(json.dumps(plan([], kind="okr")), now=MONTH_END)
+    app.click("[data-h=h1]")
+    app.page.fill("[name=pct]", "100")
+    app.page.fill("[name=note]", "<b>Finished</b>")
+    app.click("#report [type=submit]")
+    assert app.stored()["reports"] == {"2026-12-31": {"h1": {"note": "<b>Finished</b>", "pct": 100}}}
+    assert app.page.locator(".log p").inner_text() == "<b>Finished</b>"
+    assert "Complete" in app.page.locator(".st").inner_text()
+
+
+def test_reorder(new_app, server):
+    state = sample_state()
+    state["groups"].append({"id": "g2", "name": "Mind", "order": 1, "archived": False})
+    state["habits"].insert(1, {**state["habits"][0], "id": "h3", "name": "Old", "archived": True, "order": 1})
+    state["habits"][2]["order"] = 1  # duplicate order numbers are repaired
+    app = new_app(json.dumps(state))
+    total = app.total()
+    app.click("[data-a=manage]", "[data-a=reorder]")
+    assert app.page.locator("[data-id=h1][data-move='-1']").is_disabled()
+    app.click("[data-id=h1][data-move='1']", "[data-id=g2][data-move='-1']")
+    assert app.page.locator("[data-id=h1][data-move='1']").is_disabled()
+    app.click("[data-a=close]")
+    assert app.names() == ["Read", "Walk"] and app.total() == total
+    assert app.page.locator(".gn").all_inner_texts()[1:] == ["Mind", "Health"]
+    assert sorted(h["order"] for h in app.stored()["habits"]) == [0, 1, 2]
+
+
+def test_wide_screen_uses_a_side_panel(new_app, server):
+    app = new_app(json.dumps(sample_state()), width=1200)
+    app.click("[data-h=h2]")
+    assert app.page.locator("#panel h2").inner_text() == "Read"
+    assert app.page.locator("#sheet").is_hidden()
+
+
+def test_service_worker(new_app, server):
+    """Must run last: it stops the server."""
+    app = new_app(json.dumps(sample_state()))
+    page = app.page
+    page.evaluate("caches.open('other-app').then(() => caches.open('habit-tree-old'))")
+    # the app registers its worker on https only, so register it here
+    page.evaluate("navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready)")
+    page.wait_for_function("navigator.serviceWorker.controller")
+    page.evaluate("fetch('missing.txt')")
+    page.wait_for_timeout(300)
+    assert "other-app" in page.evaluate("caches.keys()")
+    assert "habit-tree-old" not in page.evaluate("caches.keys()")
+    assert not page.evaluate("caches.match('missing.txt').then(r => !!r)")
+    server.shutdown()
+    server.server_close()
+    page.reload()
+    assert app.names() == ["Walk", "Read"]
+
+
+def main():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(ROOT)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://localhost:{server.server_port}/"
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        for name, test in [(n, f) for n, f in globals().items() if n.startswith("test_") and (len(sys.argv) < 2 or any(a in n for a in sys.argv[1:]))]:
+            apps = []
+
+            def new_app(raw=None, **options):
+                apps.append(App(browser, url, raw, **options))
+                return apps[-1]
+
+            test(new_app, server)
+            assert not any(a.errors for a in apps), [a.errors for a in apps]
+            print("ok", name)
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

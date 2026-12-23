@@ -1,0 +1,3 @@
+# personal data, loaded on first run if present
+starter.json
+__pycache__/

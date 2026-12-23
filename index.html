@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Habit Tree</title>
+<meta name="claude:search" content="A personal habit tracker drawn as a tree. Groups branch into habits, colored by whether each is on track. Tap a habit to check it off, report progress, add a note, and see its history and monthly bonus. Similar to a KPI tree or a streak tracker.">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111418" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Habits">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <h1>Habits</h1>
+  <div class="tools">
+    <button type="button" class="ib" data-a="manage" aria-label="Manage habits" title="Manage habits"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M5 6v.01M5 12v.01M5 18v.01"/></svg></button>
+    <button type="button" class="ib" data-a="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.9.5 1.9 3 0 3.5a1.7 1.7 0 0 0-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 0 0-2.6 1c-.4 1.9-3 1.9-3.4 0a1.7 1.7 0 0 0-2.6-1c-1.5.9-3.3-.9-2.4-2.4a1.7 1.7 0 0 0-1-2.6c-1.9-.4-1.9-3 0-3.4a1.7 1.7 0 0 0 1-2.6C4.4 6.2 6.2 4.4 7.7 5.4a1.7 1.7 0 0 0 2.6-1.1z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  </div>
+</header>
+<main id="app"></main>
+<div id="scrim" hidden></div>
+<section id="sheet" role="dialog" aria-modal="true" hidden></section>
+<dialog id="ask"></dialog>
+<script src="app.js"></script>
+</body>
+</html>

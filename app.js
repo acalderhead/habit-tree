@@ -1,0 +1,475 @@
+/* Habit Tree: all data lives in this browser's localStorage under one key. */
+(() => {
+const KEY = "habitTree.v1";
+const $ = s => document.querySelector(s);
+const app = $("#app"), sheet = $("#sheet"), scrim = $("#scrim"), dialog = $("#ask");
+const wide = matchMedia("(min-width: 960px)");
+const framed = self !== top; /* a claude.ai preview blocks downloads and browser dialogs */
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+/* ---------- dates (local time, keys are YYYY-MM-DD) ---------- */
+const dkey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const parse = k => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
+const add = (k, n) => { const d = parse(k); d.setDate(d.getDate() + n); return dkey(d); };
+const today = () => dkey(new Date());
+const fmt = (k, o) => parse(k).toLocaleDateString("en-US", o);
+const money = n => "$" + (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+
+/* ---------- cadence ---------- */
+const CADENCE = { daily: ["Daily", "day"], weekly: ["Weekly", "week"], biweekly: ["Every 2 Weeks", "2-week period"], monthly: ["Monthly", "month"] };
+const cadence = h => h.cadence || "daily";
+const dayNumber = k => { const [y, m, d] = k.split("-").map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+/* weeks start on Sunday; day number 3 (1970-01-04) was a Sunday */
+const period = (h, k) => ({ daily: k, weekly: Math.floor((dayNumber(k) - 3) / 7), biweekly: Math.floor((dayNumber(k) - 3) / 14), monthly: k.slice(0, 7) })[cadence(h)];
+const daysIn = k => { const [y, m] = k.split("-").map(Number); return new Date(y, m, 0).getDate(); };
+
+/* ---------- storage ---------- */
+const seed = () => {
+  const t = today(), start = add(t, -120), month = start.slice(0, 7), always = [{ from: start }];
+  const groups = ["Health", "Mind", "Craft"].map((name, order) => ({ id: uid(), name, order, archived: false }));
+  const habits = [
+    ["Walk 30 minutes", 0, { spans: always, bonus: { [month]: { amount: 40, pct: 90 } } }],
+    ["In bed by 11", 0, { spans: always, bonus: { [month]: { amount: 30, pct: 90 } } }],
+    ["Drink 8 glasses of water", 0, { spans: [] }],
+    ["Read 20 pages", 1, { spans: always, bonus: { [month]: { amount: 30, days: 20 } } }],
+    ["Call a friend", 1, { spans: always, cadence: "weekly" }],
+    ["Build a portfolio", 2, { spans: always, kind: "okr" }],
+  ].map(([name, g, more], order) => ({ id: uid(), name, groupId: groups[g].id, value: 0, order, archived: false, created: start, ...more }));
+  const log = {}, reports = { [add(t, -9)]: { [habits[5].id]: { pct: 40, note: "First two pages drafted." } } };
+  for (let k = start; k < t; k = add(k, 1)) {
+    const ids = habits.filter((h, i) => h.spans.length && !h.kind && (h.cadence ? parse(k).getDay() === 0 : Math.random() < 0.95 - i * 0.08)).map(h => h.id);
+    if (ids.length) log[k] = ids;
+  }
+  return { v: 1, sample: true, groups, habits, log, reports };
+};
+const blank = () => ({ v: 1, sample: false, groups: [], habits: [], log: {} });
+const isObj = x => !!x && typeof x === "object" && !Array.isArray(x);
+const isDay = k => /^\d{4}-\d{2}-\d{2}$/.test(k);
+const isId = x => typeof x === "string" && /^\w+$/.test(x);
+const isItem = x => isObj(x) && isId(x.id) && typeof x.name === "string";
+const optional = (x, test) => x === undefined || test(x);
+const isText = x => typeof x === "string";
+const isBonus = b => isObj(b) && Object.entries(b).every(([m, x]) => /^\d{4}-\d{2}$/.test(m) && isObj(x) && x.amount >= 0 && Number.isFinite(x.amount) && Number.isFinite(x.pct || x.days) && (x.pct || x.days) > 0);
+const isSpans = a => Array.isArray(a) && a.every(p => isObj(p) && isDay(p.from) && optional(p.to, isDay));
+const isAreas = a => Array.isArray(a) && a.every(x => isObj(x) && isText(x.name) && optional(x.about, isText));
+const isReport = r => isObj(r) && optional(r.note, isText) && optional(r.pct, n => n >= 0 && n <= 100);
+const valid = s => isObj(s) && s.v === 1 && isObj(s.log) && Array.isArray(s.groups) && Array.isArray(s.habits)
+  && optional(s.title, isText) && optional(s.about, isText)
+  && s.groups.every(g => isItem(g) && optional(g.about, isText) && optional(g.areas, isAreas))
+  && s.habits.every(h => isItem(h) && Number.isFinite(h.value) && isDay(h.created)
+    && optional(h.past, a => Array.isArray(a) && a.every(p => isObj(p) && isDay(p.to) && Number.isFinite(p.value)))
+    && optional(h.kind, x => x === "okr") && optional(h.cadence, x => x in CADENCE) && optional(h.spans, isSpans) && optional(h.bonus, isBonus)
+    && [h.area, h.about, h.code].every(x => optional(x, isText)) && optional(h.due, isDay) && optional(h.follows, isId))
+  && Object.entries(s.log).every(([k, ids]) => isDay(k) && Array.isArray(ids) && ids.every(isId))
+  && optional(s.reports, r => isObj(r) && Object.entries(r).every(([k, x]) => isDay(k) && isObj(x) && Object.entries(x).every(([id, y]) => isId(id) && isReport(y))));
+/* Unreadable data is set aside under BAD, never overwritten. Settings offers it as a download. */
+const BAD = KEY + ".unreadable";
+const load = () => {
+  const raw = localStorage.getItem(KEY);
+  if (raw === null) return seed();
+  try { const s = JSON.parse(raw); if (valid(s)) return s; } catch (e) {}
+  localStorage.setItem(BAD, raw);
+  return blank();
+};
+/* a small in-page dialog; with no action it only informs */
+let onYes = null;
+const ask = (text, label, yes) => {
+  onYes = yes;
+  dialog.innerHTML = `<p>${esc(text)}</p><div class="btns">${yes ? `<button class="btn" type="button" data-a="no">Cancel</button>` : ""}<button class="btn p" type="button" data-a="yes">${esc(label || "OK")}</button></div>`;
+  if (!dialog.open) dialog.showModal();
+};
+const fresh = localStorage.getItem(KEY) === null;
+let S = load();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { ask("This change could not be saved. Export a backup from Settings."); } };
+save();
+
+/* ---------- view state (not saved) ---------- */
+let day = today(), unlocked = null, open = null, lastToday = today();
+let sel = { type: "root" }, showInactive = true, reordering = false, draft = null, starter = null;
+
+/* ---------- queries ---------- */
+const groups = (all) => S.groups.filter(g => all || !g.archived).sort((a, b) => a.order - b.order);
+const done = (k, id) => (S.log[k] || []).includes(id);
+const liveOn = (x, k) => !x.archived || k < (x.archivedOn || "");
+/* h.spans lists when a habit was active, as { from, to? }. Without it, the habit has been active since it was created. */
+const activeOn = (h, k) => h.created <= k && (!h.spans || h.spans.some(p => p.from <= k && (!p.to || k <= p.to)));
+const activeFrom = (h, k) => h.spans ? (h.spans.find(p => p.from <= k && (!p.to || k <= p.to)) || { from: k }).from : h.created;
+/* everything the tree shows on a day, inactive habits included; a finished habit stays on its day even after it or its group is archived */
+const shownOn = k => S.habits.filter(h => done(k, h.id) || (h.created <= k && liveOn(h, k) && liveOn(S.groups.find(g => g.id === h.groupId) || {}, k))).sort((a, b) => a.order - b.order);
+const habitsOn = k => shownOn(k).filter(h => done(k, h.id) || activeOn(h, k));
+const isOkr = h => h.kind === "okr";
+/* h.value is the current value; h.past holds earlier values as { to: last day it applied, value }, oldest first */
+const valueOn = (h, k) => ((h.past || []).find(p => k <= p.to) || h).value;
+const setValue = (h, v) => {
+  const y = add(today(), -1), past = h.past || [];
+  if (v !== h.value && h.created <= y && !past.some(p => p.to === y)) h.past = [...past, { to: y, value: h.value }];
+  h.value = v;
+};
+/* ---------- bonuses ---------- */
+/* h.bonus holds { "YYYY-MM": { amount, pct } } or { amount, days }. An entry applies from its month until the next entry. */
+const bonusOn = (h, k) => { const m = Object.keys(h.bonus || {}).filter(x => x <= k.slice(0, 7)).sort().pop(); return m && h.bonus[m].amount ? h.bonus[m] : null; };
+/* how many times earn the full amount in the month of k */
+const fullCount = (h, k) => {
+  const b = bonusOn(h, k) || { pct: 90 }, n = daysIn(k);
+  return b.days || b.pct / 100 * ({ daily: n, weekly: n / 7, biweekly: n / 14, monthly: 1 })[cadence(h)];
+};
+/* only the first check-off in a week, 2 weeks or month counts */
+const counts = (h, k) => { if (!done(k, h.id)) return false; for (let d = add(k, -1); period(h, d) === period(h, k); d = add(d, -1)) if (done(d, h.id)) return false; return true; };
+const countTo = (h, k) => { let n = 0; for (let d = k.slice(0, 8) + "01"; d <= k; d = add(d, 1)) if (counts(h, d)) n++; return n; };
+/* the monthly amount is a ceiling: once it is reached, more days add nothing */
+const bonusTo = (h, k, n) => { const b = bonusOn(h, k); return b ? Math.min(b.amount, b.amount / fullCount(h, k) * n) : 0; };
+const earnedOn = (h, k) => { if (!done(k, h.id)) return 0; const n = bonusOn(h, k) && counts(h, k) ? countTo(h, k) : 0; return valueOn(h, k) + (n ? bonusTo(h, k, n) - bonusTo(h, k, n - 1) : 0); };
+const setBonus = (h, amount, unit, n) => {
+  const old = bonusOn(h, today());
+  if (old ? old.amount === amount && old[unit] === n : !amount) return;
+  h.bonus = { ...h.bonus, [today().slice(0, 7)]: { amount, [unit]: n } };
+};
+const monthStats = k => {
+  const hs = S.habits.filter(h => !isOkr(h)); let got = 0;
+  for (let d = k.slice(0, 8) + "01"; d <= k; d = add(d, 1)) hs.forEach(h => { got += earnedOn(h, d); });
+  return { got, pool: hs.reduce((t, h) => { const b = bonusOn(h, k); return t + (b && ((activeOn(h, k) && liveOn(h, k)) || countTo(h, k)) ? b.amount : 0); }, 0) };
+};
+/* only daily habits are due every day; others join the count on the day they are done */
+const dayStats = k => { const hs = habitsOn(k).filter(h => !isOkr(h) && (done(k, h.id) || cadence(h) === "daily")), ds = hs.filter(h => done(k, h.id)); return { got: ds.reduce((t, h) => t + earnedOn(h, k), 0), n: ds.length, of: hs.length }; };
+const earned = id => Object.keys(S.log).reduce((t, k) => t + S.habits.filter(h => !id || h.id === id).reduce((a, h) => a + earnedOn(h, k), 0), 0);
+
+/* ---------- status ---------- */
+const report = (k, id) => ((S.reports || {})[k] || {})[id] || {};
+const reportDays = id => Object.keys(S.reports || {}).filter(k => S.reports[k][id]).sort().reverse();
+const percentOn = (h, k) => { const d = reportDays(h.id).find(x => x <= k && report(x, h.id).pct !== undefined); return d ? report(d, h.id).pct : 0; };
+const donePeriod = (h, k) => { for (let d = k; period(h, d) === period(h, k); d = add(d, -1)) if (done(d, h.id)) return d; return null; };
+const STATUS = { on: "On track", risk: "At risk", late: "Off track", full: "Complete", open: "In progress", off: "Inactive" };
+const byGap = gap => gap >= -5 ? "on" : gap >= -15 ? "risk" : "late";
+/* full periods missed in a row before the current one */
+const misses = (h, k) => {
+  const from = activeFrom(h, k), list = [];
+  for (let d = k; d >= from && list.length < 4; d = add(d, -1)) { let x = list[list.length - 1]; if (!x || x.p !== period(h, d)) list.push(x = { p: period(h, d) }); x.done = x.done || done(d, h.id); x.first = d; }
+  if (!list.length || list[0].done) return 0;
+  let n = 0;
+  for (const x of list.slice(1)) { if (x.done || period(h, add(x.first, -1)) === x.p) break; n++; }
+  return n;
+};
+/* counts needed by day k to stay on pace; the day itself is not held against you until it ends */
+const expected = (h, k) => {
+  const first = k.slice(0, 8) + "01", from = activeFrom(h, k) > first ? activeFrom(h, k) : first;
+  return Math.max(0, dayNumber(k) - dayNumber(from) + (done(k, h.id) ? 1 : 0)) * fullCount(h, k) / daysIn(k);
+};
+const status = (h, k) => {
+  if (!activeOn(h, k)) return "off";
+  if (isOkr(h)) {
+    const p = percentOn(h, k), from = activeFrom(h, k); if (p >= 100) return "full"; if (!h.due) return "open";
+    return byGap(p - Math.min(1, (dayNumber(k) - dayNumber(from)) / Math.max(1, dayNumber(h.due) - dayNumber(from))) * 100);
+  }
+  if (cadence(h) !== "daily") return ["on", "risk"][misses(h, k)] || "late";
+  return byGap((countTo(h, k) - expected(h, k)) / fullCount(h, k) * 100);
+};
+const groupStatus = hs => {
+  const a = hs.map(h => ({ on: 2, full: 2, open: 2, risk: 1, late: 0 })[status(h, day)]).filter(x => x !== undefined), avg = a.reduce((t, x) => t + x, 0) / a.length;
+  return !a.length ? "off" : avg >= 1.5 ? "on" : avg >= 0.75 ? "risk" : "late";
+};
+const streak = (id) => { let n = 0, k = today(); if (!(id ? done(k, id) : (S.log[k] || []).length)) k = add(k, -1); while (id ? done(k, id) : (S.log[k] || []).length) { n++; k = add(k, -1); } return n; };
+const editable = () => day === today() || unlocked === day;
+
+/* ---------- pieces ---------- */
+const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>';
+const LEFT = '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>', RIGHT = '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+const UP = '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>', DOWN = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
+const lvl = r => r <= 0 ? "var(--line)" : `color-mix(in srgb, var(--acc) ${Math.round(25 + r * 75)}%, var(--line))`;
+const heat = (id, sel) => {
+  const t = today(), end = add(t, 6 - parse(t).getDay()), start = add(end, -7 * 17 + 1); let h = "";
+  for (let k = start; k <= end; k = add(k, 1)) {
+    let r = 0, tip;
+    if (id) { r = done(k, id) ? 1 : 0; tip = r ? "Done" : "Not done"; }
+    else { const s = dayStats(k); r = s.of ? s.n / s.of : 0; tip = `${s.n} of ${s.of} done, ${money(s.got)}`; }
+    h += `<button type="button" data-day="${k}" class="${k > t ? "fut" : ""}${sel && k === day ? " sel" : ""}" style="background:${lvl(r)}" title="${fmt(k, { month: "short", day: "numeric" })}: ${tip}" aria-label="${fmt(k, { month: "short", day: "numeric" })}: ${tip}"></button>`;
+  }
+  return `<div class="hm">${h}</div><div class="hmk"><span>${fmt(start, { month: "short", day: "numeric" })}</span><span>Today</span></div>`;
+};
+const weeks = () => {
+  const t = today(), end = add(t, 6 - parse(t).getDay()), W = [];
+  for (let w = 11; w >= 0; w--) { let s = 0; for (let i = 0; i < 7; i++) { const k = add(end, -w * 7 - i); if (k <= t) s += dayStats(k).got; } W.push(s); }
+  const mx = Math.max(...W, 1);
+  return `<div class="wk">${W.map(v => `<i class="${v ? "" : "z"}" style="height:${v / mx * 100}%" title="${money(v)}"></i>`).join("")}</div><div class="hmk"><span>12 weeks ago</span><span>This week</span></div>`;
+};
+
+/* ---------- tree ---------- */
+const shape = (h, st, on) => isOkr(h)
+  ? `<svg viewBox="0 0 24 24"><path class="sh-${st}${on ? " fill" : ""}" d="M12 2L22 12L12 22L2 12Z"/>${on ? `<path class="ck" d="M8 12l3 3 5-6"/>` : ""}</svg>`
+  : `<svg viewBox="0 0 24 24"><circle class="sh-${st}${on ? " fill" : ""}" cx="12" cy="12" r="9.5"/>${on ? `<path class="ck" d="M8 12l3 3 5-6"/>` : ""}</svg>`;
+const isSel = (type, id) => sel.type === type && sel.id === id;
+const treeHtml = () => {
+  const w = wide.matches, X = w ? [18, 150, 300] : [16, 44, 78], R = 9, all = shownOn(day), ed = editable();
+  const parts = groups(true).map(g => { const hs = all.filter(h => h.groupId === g.id); return { g, hs, list: hs.filter(h => showInactive || activeOn(h, day) || done(day, h.id)) }; })
+    .filter(p => p.hs.length || !p.g.archived);
+  if (!parts.length) return `<p class="empty">No habits yet. Add one from the list icon.</p>`;
+  /* wide: a parent sits on its first child's row with its label above. narrow: a parent has its own row, children below. */
+  let y = w ? 8 : 48, edges = "", nodes = "";
+  const rootY = () => w ? parts[0].y : 24;
+  parts.forEach(p => {
+    y += w ? 34 : 0;
+    if (!w) { p.y = y + 22; y += 44; }
+    p.rows = p.list.map(h => { const tall = activeOn(h, day) || done(day, h.id) ? 44 : 32, row = { h, y: y + tall / 2, tall }; y += tall; return row; });
+    if (w) { if (p.rows.length) p.y = p.rows[0].y; else { p.y = y + 16; y += 32; } }
+  });
+  const link = (px, py, kids, cx) => {
+    if (!kids.length) return;
+    const tx = w ? px + 22 : px, last = kids[kids.length - 1].y;
+    if (last > py) edges += `<path d="${w ? `M${px} ${py}H${tx - R}Q${tx} ${py} ${tx} ${py + R}` : `M${px} ${py}`}V${last - R}"/>`;
+    kids.forEach(c => { edges += `<path d="${c.y === py ? `M${px} ${py}H${cx}` : `M${tx} ${c.y - R}Q${tx} ${c.y} ${tx + R} ${c.y}H${cx}`}"/>`; });
+    const c = kids.find(k => k.sel);
+    if (c) edges += `<path class="on" d="${c.y === py ? `M${px} ${py}H${cx}` : `M${px} ${py}${w ? `H${tx - R}Q${tx} ${py} ${tx} ${py + R}` : ""}V${c.y - R}Q${tx} ${c.y} ${tx + R} ${c.y}H${cx}`}"/>`;
+  };
+  parts.forEach(p => { p.rows.forEach(r => { r.sel = isSel("habit", r.h.id); }); p.sel = isSel("group", p.g.id) || p.rows.some(r => r.sel); });
+  link(X[0], rootY(), parts, X[1]);
+  parts.forEach(p => link(X[1], p.y, p.rows, X[2]));
+  const parent = (x, py, attr, name, sub, st, on) => `<button type="button" class="pn${on ? " sel" : ""}" ${attr} style="left:${x - 7}px;top:${w ? py - 37 : py - 20}px"><i class="pd bg-${st}"></i><span class="gn">${esc(name)}</span><span class="gc">${sub}</span></button>`;
+  nodes += parent(X[0], rootY(), "data-root", S.title || "Habits", "", groupStatus(all), sel.type === "root");
+  parts.forEach(p => {
+    nodes += parent(X[1], p.y, `data-g="${p.g.id}"`, p.g.name, `${p.hs.filter(h => activeOn(h, day)).length} of ${p.hs.length} active`, groupStatus(p.hs), isSel("group", p.g.id));
+    p.rows.forEach(({ h, y: hy, tall, sel: on }) => {
+      const st = status(h, day), live = st !== "off" || done(day, h.id), okr = isOkr(h), hit = okr ? st === "full" : !!donePeriod(h, day) && live;
+      const value = !live ? "" : okr ? percentOn(h, day) + "%" : bonusOn(h, day) ? money(bonusTo(h, day, countTo(h, day))) : "";
+      const check = live && !okr;
+      nodes += `<div class="hn${live ? "" : " dim"}${on ? " sel" : ""}" style="left:${X[2] - 20}px;top:${hy - tall / 2}px;height:${tall}px"><button type="button" class="mk" ${check ? `data-t="${h.id}" aria-pressed="${hit}" ${ed ? "" : "disabled"}` : `data-h="${h.id}" tabindex="-1"`} aria-label="${check ? "Done" : "Open"}: ${esc(h.name)}, ${STATUS[st]}">${shape(h, st, hit)}</button><button type="button" class="nl" data-h="${h.id}"><span class="nm">${esc(h.name)}</span><span class="v">${value}</span></button></div>`;
+    });
+  });
+  return `<div class="tree${w ? " w" : ""}" style="height:${y + 8}px"><svg class="edges" width="100%" height="${y + 8}" aria-hidden="true">${edges}</svg>${nodes}</div>`;
+};
+const KEY_HTML = `<div class="key"><span>${shape({}, "off")}KPI</span><span>${shape({ kind: "okr" }, "off")}OKR</span>${["on", "risk", "late"].map(k => `<span><i class="pd bg-${k}"></i>${STATUS[k]}</span>`).join("")}</div>`;
+
+/* ---------- main screen ---------- */
+const render = () => {
+  const s = dayStats(day), m = monthStats(day), t = today(), ed = editable(), month = fmt(day, { month: "long" });
+  const off = shownOn(day).some(h => !activeOn(h, day));
+  app.innerHTML = `<div class="col">
+  ${starter ? `<section class="card"><p class="tip">${esc(starter.title || "Your plan")} is ready to replace the sample.</p><div class="btns"><button class="btn p" type="button" data-a="starter">Load ${esc(starter.title || "Plan")}</button></div></section>` : ""}
+  <section class="card">
+    <div class="day"><button type="button" class="ib" data-go="-1" aria-label="Previous day">${LEFT}</button>
+      <div class="d"><b>${day === t ? "Today" : fmt(day, { weekday: "long" })}</b><span>${fmt(day, { month: "long", day: "numeric", year: "numeric" })}</span></div>
+      <button type="button" class="ib" data-go="1" aria-label="Next day" ${day >= t ? "disabled" : ""}>${RIGHT}</button></div>
+    <div class="earn"><b>${money(s.got)}</b><span>${s.n} of ${s.of} done</span></div>
+    <div class="bar"><i style="width:${s.of ? s.n / s.of * 100 : 0}%"></i></div>
+    ${m.pool ? `<div class="pool"><span>${month}</span><span>${money(m.got)} of ${money(m.pool)}</span></div>` : ""}
+    ${day !== t ? `<div class="past"><span>${ed ? "Editing a past day" : "Past days are locked"}</span>${ed ? `<button class="lk" type="button" data-a="lock">Done editing</button>` : `<button class="lk" type="button" data-a="unlock">Edit this day</button>`}<button class="lk" type="button" data-a="today">Back to today</button></div>` : ""}
+  </section>
+  <section class="card tc">${off || !showInactive ? `<div class="tb"><button class="lk" type="button" data-a="inactive" aria-pressed="${!showInactive}">${showInactive ? "Hide Inactive" : "Show Inactive"}</button></div>` : ""}${treeHtml()}${KEY_HTML}</section>
+  <section class="card"><div class="sh"><h2>Activity</h2><span>${streak()} day streak</span></div>${heat(null, true)}</section>
+  <section class="card"><div class="sh"><h2>Earned by Week</h2><span class="total">${money(earned())} total</span></div>${weeks()}</section></div>
+  ${wide.matches ? `<aside class="card" id="panel">${panelHtml()}</aside>` : ""}`;
+};
+
+/* ---------- node panel: beside the tree on a wide screen, a sheet on a phone ---------- */
+const close = () => { sheet.hidden = scrim.hidden = true; open = null; };
+const show = (html, keep) => { const y = keep ? sheet.scrollTop : 0; sheet.innerHTML = `<div class="grab"></div>${html}`; sheet.hidden = scrim.hidden = false; sheet.scrollTop = y; };
+const X_BTN = `<button class="ib" type="button" data-a="close" aria-label="Close">✕</button>`;
+const kv = rows => { const r = rows.filter(Boolean); return r.length ? `<dl class="kv">${r.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>` : ""; };
+const dot = st => `<i class="pd bg-${st}"></i>`;
+const short = k => fmt(k, { month: "short", day: "numeric" });
+const kids = list => `<ul class="ml">${list.map(([attr, name, sub, st]) => `<li><button class="kid" type="button" ${attr}>${dot(st)}<span>${esc(name)}</span><span class="sub">${sub}</span></button></li>`).join("")}</ul>`;
+const rootPanel = () => {
+  const all = shownOn(day);
+  return `<div class="shd"><h2>${esc(S.title || "Habits")}</h2>${wide.matches ? "" : X_BTN}</div>${S.about ? `<p class="tip">${esc(S.about)}</p>` : ""}
+  ${kids(groups().map(g => { const hs = all.filter(h => h.groupId === g.id); return [`data-g="${g.id}"`, g.name, `${hs.filter(h => activeOn(h, day)).length} of ${hs.length}`, groupStatus(hs)]; }))}`;
+};
+const groupPanel = g => `<div class="shd"><h2>${esc(g.name)}</h2>${wide.matches ? "" : X_BTN}</div>${g.about ? `<p class="tip">${esc(g.about)}</p>` : ""}
+  ${kids(shownOn(day).filter(h => h.groupId === g.id).sort((a, b) => activeOn(b, day) - activeOn(a, day)).map(h => [`data-h="${h.id}"`, h.name, STATUS[status(h, day)], status(h, day)]))}
+  ${g.areas ? `<div class="sec"><dl class="defs">${g.areas.map(a => `<dt>${esc(a.name)}</dt><dd>${esc(a.about || "")}</dd>`).join("")}</dl></div>` : ""}`;
+const reportForm = (h, okr) => {
+  const r = report(day, h.id), ed = editable(), at = donePeriod(h, day), here = done(day, h.id), d = draft && draft.id === h.id && draft.day === day ? draft : {};
+  const when = day === today() ? "Today" : short(day), lock = ed ? "" : "disabled";
+  return `<form id="report" class="sec" data-id="${h.id}"><div class="sh"><h3>Report</h3><span>${when}</span></div>
+  ${okr ? `<label class="f">Percent Complete<input name="pct" type="number" inputmode="numeric" min="0" max="100" value="${esc(d.pct ?? percentOn(h, day))}" ${lock}></label>`
+    : `<button class="btn chk${here ? " p" : ""}" type="button" data-check="${h.id}" aria-pressed="${here}" ${lock}>${here ? "Done" : "Mark Done"}</button>${at && !here ? `<p class="tip">Already done this ${CADENCE[cadence(h)][1]}, on ${short(at)}.</p>` : ""}`}
+  <label class="f">Note<textarea name="note" rows="2" maxlength="500" ${lock}>${esc(d.note ?? (r.note || ""))}</textarea></label>
+  ${ed ? `<button class="btn" type="submit">Save Report</button>` : `<p class="tip">This day is locked. <button class="lk" type="button" data-a="unlock">Edit this day</button></p>`}</form>`;
+};
+const moneyBlock = h => {
+  const b = bonusOn(h, day); if (!b) return "";
+  const n = countTo(h, day), full = fullCount(h, day), got = bonusTo(h, day, n), unit = CADENCE[cadence(h)][1];
+  return `<div class="sec"><div class="sh"><h3>${fmt(day, { month: "long" })}</h3><span>${money(got)} of ${money(b.amount)}</span></div><div class="bar"><i style="width:${got / b.amount * 100}%"></i></div>
+  ${kv([["Done", `${n} of ${Math.ceil(full - 1e-9)}`], ["Rate", `${money(b.amount / full)} per ${unit}`]])}${got >= b.amount ? `<p class="tip">Full amount reached.</p>` : ""}</div>`;
+};
+const habitPanel = h => {
+  const g = S.groups.find(x => x.id === h.groupId), st = status(h, day), okr = isOkr(h), id = h.id, days = Object.values(S.log).filter(a => a.includes(id)).length;
+  const past = reportDays(id), next = S.habits.find(x => x.follows === id), prev = S.habits.find(x => x.id === h.follows), on = activeOn(h, today());
+  const lead = `<div class="shd"><h2>${esc(h.name)}</h2>${wide.matches ? "" : X_BTN}</div><p class="st">${dot(st)}${STATUS[st]}<span class="sub">${esc([h.code, g && g.name, h.area].filter(Boolean).join(" · "))}</span></p>${h.about ? `<p class="tip">${esc(h.about)}</p>` : ""}`;
+  return `${lead}
+  ${st !== "off" || done(day, id) ? reportForm(h, okr) : ""}
+  ${okr && st === "full" && next && !activeOn(next, today()) ? `<div class="sec"><p class="tip">Next: ${esc(next.name)}</p><button class="btn p" type="button" data-activate="${next.id}">Activate</button></div>` : ""}
+  ${okr ? "" : moneyBlock(h)}
+  ${okr || !days ? "" : `<div class="sec">${heat(id)}</div>`}
+  ${past.length ? `<div class="sec"><h3>Past Reports</h3><ul class="log">${past.slice(0, 30).map(k => { const r = report(k, id); return `<li><div class="sh"><span>${short(k)}</span><span>${r.pct === undefined ? "" : r.pct + "%"}</span></div>${r.note ? `<p>${esc(r.note)}</p>` : ""}</li>`; }).join("")}</ul></div>` : ""}
+  <div class="sec">${kv([["Type", okr ? "OKR" : "KPI"], okr ? 0 : ["Cadence", h.spans && !h.cadence && st === "off" ? "Not set" : CADENCE[cadence(h)][0]], h.due ? ["Due", short(h.due)] : 0, okr || !days ? 0 : ["Days Done", days], !okr && days && cadence(h) === "daily" ? ["Streak", `${streak(id)} ${streak(id) === 1 ? "day" : "days"}`] : 0, earned(id) ? ["Earned", money(earned(id))] : 0, prev ? ["Follows", `<button class="lk" type="button" data-h="${prev.id}">${esc(prev.name)}</button>`] : 0, next ? ["Followed By", `<button class="lk" type="button" data-h="${next.id}">${esc(next.name)}</button>`] : 0])}</div>
+  <div class="btns"><button class="btn" type="button" data-edit="${id}">Edit</button>${on ? `<button class="btn" type="button" data-pause="${id}">Pause</button>` : `<button class="btn p" type="button" data-activate="${id}">Activate</button>`}</div>`;
+};
+const panelHtml = () => {
+  const x = sel.type === "habit" ? S.habits.find(h => h.id === sel.id) : sel.type === "group" ? S.groups.find(g => g.id === sel.id) : null;
+  return !x ? rootPanel() : sel.type === "habit" ? habitPanel(x) : groupPanel(x);
+};
+/* redraw the screen, and the open node sheet if there is one */
+const refresh = () => { const y = $("#panel") ? $("#panel").scrollTop : 0; render(); if ($("#panel")) $("#panel").scrollTop = y; if (open && open.type === "node") show(panelHtml(), true); };
+const select = (type, id) => { sel = { type, id }; close(); if (!wide.matches) { open = { type: "node" }; show(panelHtml()); } render(); };
+
+/* ---------- sheets ---------- */
+const formSheet = (kind, id, activate) => {
+  const isH = kind === "habit", x = id ? (isH ? S.habits : S.groups).find(o => o.id === id) : null;
+  if (!groups().length && isH) return formSheet("group");
+  open = { type: "form", kind, id, activate, back: open && open.type === "manage" ? "manage" : "node" };
+  const b = x && isH ? bonusOn(x, today()) || {} : {}, opt = (v, label, on) => `<option value="${v}"${on ? " selected" : ""}>${label}</option>`;
+  show(`<div class="shd"><h2>${activate ? "Activate" : x ? "Edit" : "New"} ${isH ? "Habit" : "Group"}</h2>${X_BTN}</div>
+  <form id="f" data-kind="${x && x.kind || "kpi"}"><label class="f">Name<input name="name" required maxlength="60" value="${x ? esc(x.name) : ""}" autocomplete="off"></label>
+  <label class="f">Description<input name="about" maxlength="300" value="${esc(x && x.about || "")}" autocomplete="off"></label>
+  ${isH ? `<div class="two"><label class="f">Group<select name="groupId">${groups().map(g => opt(g.id, esc(g.name), x ? x.groupId === g.id : isSel("group", g.id))).join("")}</select></label>
+  <label class="f">Area<input name="area" maxlength="60" value="${esc(x && x.area || "")}" autocomplete="off"></label></div>
+  <div class="two"><label class="f">Type<select name="kind">${opt("kpi", "KPI", !x || !isOkr(x))}${opt("okr", "OKR", x && isOkr(x))}</select></label>
+  <label class="f kpi">Cadence<select name="cadence">${Object.entries(CADENCE).map(([k, v]) => opt(k, v[0], x && cadence(x) === k)).join("")}</select></label>
+  <label class="f okr">Due<input name="due" type="date" value="${x && x.due || ""}"></label></div>
+  <div class="kpi"><label class="f">Amount per Month ($)<input name="amount" type="number" inputmode="decimal" min="0" step="any" value="${b.amount || ""}" placeholder="0"></label>
+  <div class="two"><label class="f">Full Amount At<input name="full" type="number" inputmode="decimal" min="1" step="any" value="${b.days || b.pct || 90}"></label>
+  <label class="f">Measured In<select name="unit">${opt("pct", "% of the month", !b.days)}${opt("days", "Times done", b.days)}</select></label></div>
+  <p class="tip">Applies from ${fmt(today(), { month: "long" })} on. Earlier months keep their amounts.</p></div>
+  ${x && (x.value || x.past) ? `<label class="f">Value per Day ($)<input name="value" type="number" inputmode="decimal" min="0" step="0.25" required value="${x.value}"></label>` : ""}` : ""}
+  <div class="btns">${x && !activate ? `<button class="btn" type="button" data-${x.archived ? "unarch" : "arch"}="${x.id}" data-kind="${kind}">${x.archived ? "Restore" : "Archive"}</button>` : ""}<button class="btn p" type="submit">${activate ? "Activate" : "Save"}</button></div></form>`);
+  if (!activate) sheet.querySelector("input").focus({ preventScroll: true });
+};
+const manageSheet = keep => {
+  open = { type: "manage" };
+  const gs = groups(true), live = gs.filter(g => !g.archived), arch = S.habits.filter(h => h.archived);
+  const act = (kind, x, i, n) => `<span class="act">${reordering
+    ? `<button class="ib" type="button" data-move="-1" data-kind="${kind}" data-id="${x.id}" aria-label="Move ${esc(x.name)} up" ${i ? "" : "disabled"}>${UP}</button><button class="ib" type="button" data-move="1" data-kind="${kind}" data-id="${x.id}" aria-label="Move ${esc(x.name)} down" ${i < n - 1 ? "" : "disabled"}>${DOWN}</button>`
+    : `<button class="lk" type="button" data-${kind === "group" ? "gedit" : "edit"}="${x.id}">Edit</button>`}</span>`;
+  show(`<div class="shd"><h2>Manage</h2><span class="act">${S.habits.length ? `<button class="lk" type="button" data-a="reorder">${reordering ? "Done" : "Reorder"}</button>` : ""}${X_BTN}</span></div>
+  ${live.map((g, gi) => { const hs = S.habits.filter(h => h.groupId === g.id && !h.archived).sort((a, b) => a.order - b.order);
+    return `<ul class="ml mg"><li><span class="g">${esc(g.name)}</span>${act("group", g, gi, live.length)}</li>${hs.map((h, i) => `<li><span>${esc(h.name)}${activeOn(h, today()) ? "" : ` <span class="sub">Inactive</span>`}</span>${act("habit", h, i, hs.length)}</li>`).join("")}</ul>`; }).join("")}
+  ${reordering ? "" : `<div class="btns"><button class="btn" type="button" data-a="newgroup">Add Group</button><button class="btn p" type="button" data-a="newhabit">Add Habit</button></div>
+  ${arch.length || gs.length > live.length ? `<div class="sec"><h2>Archived</h2><ul class="ml">${gs.filter(g => g.archived).map(g => `<li class="ar"><span>${esc(g.name)} <span class="sub">group</span></span><button class="lk" type="button" data-unarch="${g.id}" data-kind="group">Restore</button></li>`).join("")}${arch.map(h => `<li class="ar"><span>${esc(h.name)}</span><button class="lk" type="button" data-unarch="${h.id}" data-kind="habit">Restore</button></li>`).join("")}</ul></div>` : ""}`}`, keep);
+};
+const settingsSheet = () => {
+  open = { type: "settings" };
+  show(`<div class="shd"><h2>Settings</h2><button class="ib" type="button" data-a="close" aria-label="Close">✕</button></div>
+  <p style="margin:0;color:var(--mute);font-size:13px">Your data is stored only on this device. Export a backup now and then.</p>
+  <div class="btns"><button class="btn" type="button" data-a="export">${framed ? "Copy Backup" : "Export Backup"}</button><button class="btn" type="button" data-a="import">Import Backup</button></div>
+  <input type="file" id="imp" accept="application/json" hidden>
+  ${localStorage.getItem(BAD) ? `<div class="sec"><p style="margin:0 0 var(--s2)">Some saved data could not be read. It was set aside, not erased.</p><div class="btns" style="margin-top:0"><button class="btn" type="button" data-a="getbad">Download Unreadable Data</button></div></div>` : ""}
+  <div class="sec">${S.sample ? `<p style="margin:0 0 var(--s2)">The app started with sample habits and history.</p><div class="btns" style="margin-top:0"><button class="btn w" type="button" data-a="clearsample">Clear Sample Data</button></div>` : `<div class="btns" style="margin-top:0"><button class="btn w" type="button" data-a="reset">Erase All Data</button></div>`}</div>`);
+};
+
+/* ---------- actions ---------- */
+const download = (text, name) => {
+  if (framed) return navigator.clipboard.writeText(text).then(() => ask("Backup copied. Paste it into a text file to keep it."), () => ask("This preview could not copy the backup."));
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.download = name; a.click();
+};
+const replaceAll = x => { S = x; starter = null; draft = null; sel = { type: "root" }; save(); close(); render(); };
+const erase = () => replaceAll(blank());
+const toggle = (id, again) => {
+  if (!editable()) return;
+  /* already done on another day of this week or month: show it rather than log it twice */
+  const at = donePeriod(S.habits.find(h => h.id === id), day);
+  if (at && at !== day && !again) return select("habit", id);
+  const a = S.log[day] || (S.log[day] = []), i = a.indexOf(id); i < 0 ? a.push(id) : a.splice(i, 1); if (!a.length) delete S.log[day]; save(); refresh();
+};
+const setArch = (id, kind, v) => { const x = (kind === "group" ? S.groups : S.habits).find(o => o.id === id); x.archived = v; if (v) x.archivedOn = today(); else delete x.archivedOn; save(); render(); };
+const start = h => { if (activeOn(h, today())) return; const y = add(today(), -1), last = h.spans[h.spans.length - 1]; if (last && last.to === y) delete last.to; else h.spans = [...h.spans, { from: today() }]; };
+/* a paused habit stops counting today, unless it is already done today */
+const pause = id => {
+  const h = S.habits.find(x => x.id === id), to = done(today(), id) ? today() : add(today(), -1);
+  h.spans = (h.spans || [{ from: h.created }]).map(p => p.to ? p : { ...p, to }).filter(p => p.from <= p.to); save(); refresh();
+};
+/* swap with the nearest item that is not archived, then renumber every sibling */
+const move = (kind, id, by) => {
+  const all = kind === "group" ? S.groups : S.habits, x = all.find(o => o.id === id);
+  const list = all.filter(o => kind === "group" || o.groupId === x.groupId).sort((a, b) => a.order - b.order), live = list.filter(o => !o.archived), other = live[live.indexOf(x) + by];
+  if (!other) return;
+  const to = list.indexOf(other); list.splice(list.indexOf(x), 1); list.splice(to, 0, x);
+  list.forEach((o, i) => { o.order = i; }); save(); render(); manageSheet(true);
+  const find = d => sheet.querySelector(`[data-move="${d}"][data-id="${id}"]`), b = find(by); (b.disabled ? find(-by) : b).focus({ preventScroll: true });
+};
+document.addEventListener("click", e => {
+  const b = e.target.closest("button,[data-day]"); if (!b) { if (e.target === scrim) close(); return; }
+  const d = b.dataset;
+  if (d.t) return toggle(d.t);
+  if (d.check) return toggle(d.check, true);
+  if (d.h) return select("habit", d.h);
+  if (d.g) return select("group", d.g);
+  if ("root" in d) return select("root");
+  if (d.day) { day = d.day; unlocked = null; if (open) close(); render(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+  if (d.go) { day = add(day, +d.go); if (day > today()) day = today(); unlocked = null; return render(); }
+  if (d.move) return move(d.kind, d.id, +d.move);
+  if (d.edit) return formSheet("habit", d.edit);
+  if (d.gedit) return formSheet("group", d.gedit);
+  if (d.activate) return formSheet("habit", d.activate, true);
+  if (d.pause) return pause(d.pause);
+  if (d.arch) { const kind = d.kind || "habit"; return ask(`Archive this ${kind}? Its history stays, and you can restore it from Manage.`, "Archive", () => { sel = { type: "root" }; setArch(d.arch, kind, true); manageSheet(); }); }
+  if (d.unarch) { setArch(d.unarch, d.kind || "habit", false); const h = S.habits.find(x => x.id === d.unarch); if (h) { const g = S.groups.find(x => x.id === h.groupId); if (g && g.archived) setArch(g.id, "group", false); } return manageSheet(); }
+  switch (d.a) {
+    case "yes": { const f = onYes; onYes = null; dialog.close(); if (f) f(); return; }
+    case "no": return dialog.close();
+    case "close": return close();
+    case "manage": reordering = false; return manageSheet();
+    case "reorder": reordering = !reordering; return manageSheet();
+    case "settings": return settingsSheet();
+    case "newhabit": return formSheet("habit");
+    case "newgroup": return formSheet("group");
+    case "inactive": showInactive = !showInactive; return render();
+    case "unlock": unlocked = day; return refresh();
+    case "lock": unlocked = null; return refresh();
+    case "today": day = today(); unlocked = null; return render();
+    case "export": return download(JSON.stringify(S, null, 1), `habits-${today()}.json`);
+    case "getbad": return download(localStorage.getItem(BAD), `habits-unreadable-${today()}.json`);
+    case "import": return $("#imp").click();
+    case "starter": return ask("Replace the sample data? This also removes any habits you added and all check-offs.", "Replace", () => replaceAll(starter));
+    case "clearsample": return ask("Remove the sample data? This also removes any habits you added and all check-offs.", "Clear", erase);
+    case "reset": return ask("Erase every habit and all history on this device? Export a backup first if you want one.", "Erase", erase);
+  }
+});
+document.addEventListener("input", e => { const f = e.target.closest("#report"); if (f) draft = { id: f.dataset.id, day, note: f.note.value, pct: f.pct && f.pct.value }; });
+document.addEventListener("change", e => {
+  if (e.target.name === "kind") { e.target.form.dataset.kind = e.target.value; return; }
+  if (e.target.id !== "imp" || !e.target.files[0]) return;
+  e.target.files[0].text().then(t => { const x = JSON.parse(t); if (!valid(x)) throw 0; ask("Replace the data on this device with this backup?", "Replace", () => replaceAll(x)); }).catch(() => ask("That file is not a Habit Tree backup. Your data was not changed."));
+  e.target.value = "";
+});
+const saveReport = form => {
+  if (!editable()) return;
+  const id = form.dataset.id, note = form.note.value.trim(), r = {}, all = { ...S.reports }, on = { ...all[day] };
+  if (note) r.note = note;
+  if (form.pct) r.pct = Math.min(100, Math.max(0, +form.pct.value || 0));
+  if (Object.keys(r).length) on[id] = r; else delete on[id];
+  if (Object.keys(on).length) all[day] = on; else delete all[day];
+  S.reports = all; draft = null; save(); refresh();
+};
+const saveHabit = (f, id, activate) => {
+  const text = k => (f.get(k) || "").trim(), okr = f.get("kind") === "okr", gid = f.get("groupId");
+  let h = S.habits.find(o => o.id === id);
+  if (!h) S.habits.push(h = { id: uid(), value: 0, order: S.habits.length, archived: false, created: today(), spans: [{ from: today() }] });
+  else if (h.groupId !== gid) h.order = S.habits.length;
+  if (f.has("value")) setValue(h, Math.max(0, +f.get("value") || 0));
+  Object.assign(h, { name: text("name"), groupId: gid });
+  const set = (k, v) => { if (v) h[k] = v; else delete h[k]; };
+  set("area", text("area")); set("about", text("about")); set("kind", okr && "okr"); set("due", okr && f.get("due"));
+  if (!okr) { h.cadence = f.get("cadence"); const unit = f.get("unit"); setBonus(h, Math.max(0, +f.get("amount") || 0), unit, Math.min(unit === "pct" ? 100 : 31, Math.max(1, +f.get("full") || 90))); }
+  if (activate) start(h);
+  sel = { type: "habit", id: h.id };
+};
+document.addEventListener("submit", e => {
+  e.preventDefault();
+  if (e.target.id === "report") return saveReport(e.target);
+  if (e.target.id !== "f") return;
+  const f = new FormData(e.target), { kind, id, activate, back } = open, name = f.get("name").trim(); if (!name) return;
+  if (kind === "group") {
+    let g = S.groups.find(x => x.id === id); if (!g) S.groups.push(g = { id: uid(), order: S.groups.length, archived: false });
+    g.name = name; const about = f.get("about").trim(); if (about) g.about = about; else delete g.about;
+  } else saveHabit(f, id, activate);
+  save(); render();
+  if (kind === "group" || back === "manage") manageSheet(); else select(sel.type, sel.id);
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !sheet.hidden && !dialog.open) close(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) return; const t = today(); if (t !== lastToday) { if (day === lastToday) day = t; lastToday = t; render(); } });
+
+render();
+wide.addEventListener("change", () => { close(); render(); });
+/* an optional starter.json beside the app replaces the sample; it holds personal data, so it is not in the repository */
+if (S.sample) fetch("starter.json").then(r => r.ok ? r.json() : null).then(x => { if (!x || !valid(x)) return; if (fresh) { S = x; save(); } else starter = x; render(); }).catch(() => {});
+if ("serviceWorker" in navigator && location.protocol === "https:" && !location.hostname.endsWith("claude.ai")) navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
