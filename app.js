@@ -330,14 +330,20 @@ const manageSheet = keep => {
 const settingsSheet = () => {
   open = { type: "settings" };
   show(`<div class="shd"><h2>Settings</h2><button class="ib" type="button" data-a="close" aria-label="Close">✕</button></div>
-  <p style="margin:0;color:var(--mute);font-size:13px">Your data is stored only on this device. Export a backup now and then.</p>
+  <p style="margin:0;color:var(--mute);font-size:13px">Your data is stored only on this device. Send yourself a backup now and then.</p>
+  ${canShare() ? `<div class="btns"><button class="btn p" type="button" data-a="share">Share Backup</button></div>` : ""}
   <div class="btns"><button class="btn" type="button" data-a="export">${framed ? "Copy Backup" : "Export Backup"}</button><button class="btn" type="button" data-a="import">Import Backup</button></div>
-  <input type="file" id="imp" accept="application/json" hidden>
+  <input type="file" id="imp" accept=".json,.txt,application/json,text/plain" hidden>
   ${localStorage.getItem(BAD) ? `<div class="sec"><p style="margin:0 0 var(--s2)">Some saved data could not be read. It was set aside, not erased.</p><div class="btns" style="margin-top:0"><button class="btn" type="button" data-a="getbad">Download Unreadable Data</button></div></div>` : ""}
   <div class="sec">${S.sample ? `<p style="margin:0 0 var(--s2)">The app started with sample habits and history.</p><div class="btns" style="margin-top:0"><button class="btn w" type="button" data-a="clearsample">Clear Sample Data</button></div>` : `<div class="btns" style="margin-top:0"><button class="btn w" type="button" data-a="reset">Erase All Data</button></div>`}</div>`);
 };
 
 /* ---------- actions ---------- */
+const backup = () => JSON.stringify(S, null, 1);
+/* shared as .txt because some phones refuse to share .json */
+const shareFile = () => new File([backup()], `habits-${today()}.txt`, { type: "text/plain" });
+const canShare = () => { try { return !framed && navigator.canShare({ files: [shareFile()] }); } catch (e) { return false; } };
+const share = () => navigator.share({ files: [shareFile()], title: "Habit Tree Backup" }).catch(e => { if (e.name !== "AbortError") ask("This device could not share the backup. Use Export Backup instead."); });
 const download = (text, name) => {
   if (framed) return navigator.clipboard.writeText(text).then(() => ask("Backup copied. Paste it into a text file to keep it."), () => ask("This preview could not copy the backup."));
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.download = name; a.click();
@@ -397,7 +403,8 @@ document.addEventListener("click", e => {
     case "unlock": unlocked = day; return refresh();
     case "lock": unlocked = null; return refresh();
     case "today": day = today(); unlocked = null; return render();
-    case "export": return download(JSON.stringify(S, null, 1), `habits-${today()}.json`);
+    case "share": return share();
+    case "export": return download(backup(), `habits-${today()}.json`);
     case "getbad": return download(localStorage.getItem(BAD), `habits-unreadable-${today()}.json`);
     case "import": return $("#imp").click();
     case "starter": return ask("Replace the sample data? This also removes any habits you added and all check-offs.", "Replace", () => replaceAll(starter));

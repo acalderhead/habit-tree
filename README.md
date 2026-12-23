@@ -30,6 +30,7 @@ A small habit tracker that runs as a web app on a phone. Habits sit in a tree of
 ## Data
 
 - Data lives in `localStorage` under the key `habitTree.v1`, on one device and one browser only.
+- Use **Settings > Share Backup** to send a backup to email, Drive, or another app. It appears on devices that can share files.
 - Use **Settings > Export Backup** to save a JSON file. Use **Import Backup** to restore it.
 - A new monthly amount applies from the current month. Earlier months keep the amount they had.
 - The app starts empty. Nothing you enter is sent anywhere, so other visitors to the same address never see it.

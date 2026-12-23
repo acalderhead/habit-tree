@@ -144,6 +144,36 @@ def test_backup_round_trip(new_app, server):
     assert target.stored() == sample_state()
 
 
+def test_share_backup(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    app.page.evaluate("""() => {
+        navigator.canShare = d => d.files.length === 1;
+        navigator.share = async d => { window.shared = [d.files[0].name, await d.files[0].text()]; if (window.fail) throw new DOMException("", window.fail); };
+    }""")
+    app.click("[data-a=settings]", "[data-a=share]")
+    app.page.wait_for_function("window.shared")
+    name, text = app.page.evaluate("window.shared")
+    assert name == f"habits-{day(0)}.txt"
+    app.page.evaluate("window.fail = 'AbortError'")  # closing the share menu is not an error
+    app.click("[data-a=share]")
+    app.page.wait_for_timeout(100)
+    assert app.page.locator("#ask").is_hidden()
+    app.page.evaluate("window.fail = 'NotAllowedError'")
+    app.click("[data-a=share]")
+    assert "Export Backup" in app.page.locator("#ask p").inner_text()
+    target = new_app()
+    target.import_file(text.encode())
+    target.click("[data-a=yes]")
+    assert target.stored() == sample_state()
+
+
+def test_share_is_hidden_when_unsupported(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    app.page.evaluate("navigator.canShare = undefined")
+    app.click("[data-a=settings]")
+    assert app.page.locator("[data-a=share]").count() == 0 and app.page.locator("[data-a=export]").count() == 1
+
+
 def test_unreadable_data_is_set_aside(new_app, server):
     raw = json.dumps(sample_state())[:-5]
     app = new_app(raw)
