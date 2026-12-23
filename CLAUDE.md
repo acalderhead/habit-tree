@@ -49,6 +49,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 - `cadence`: `daily` (the default), `weekly`, `biweekly`, or `monthly`. Weeks start on Sunday. Only the first check-off in a period counts toward a bonus.
 - `spans`: when the habit was active, as `{ from, to? }`. Without it, active since `created`. An empty list means never active.
 - `bonus`: `{ "YYYY-MM": { amount, pct } }` or `{ amount, days }`. `amount` is the most a month can pay. It is reached at `pct` percent of the month, or at `days` times. The rate is `amount` divided by that count.
+- `log`: check-offs by day. For an OKR, an entry means it was worked on that day, not finished.
 - `follows`: the habit to finish before this one starts. Finishing it offers to activate this one.
 - `value`: older field, dollars per day. The form shows it only for habits that already have one.
 - `past`: earlier values, oldest first, as `{ to, value }`. `to` is the last day that value applied.
@@ -65,6 +66,10 @@ The service worker registers on https only. Local runs do not use it unless a te
 - OKR: "In progress", or the daily point rule against `due` when it is set. 100% is complete.
 
 ## Design rules
+
+- The top card keeps the same height on every day. Add no row that depends on the day.
+- "X of Y done" counts daily habits only. Longer cadences and OKR work show as extra, and are listed under Not Daily.
+- "Due soon" means still open with 2 days left in the week, 3 in the 2 weeks, 5 in the month, or 7 before an OKR's due date.
 
 - In the tree, circles are KPIs, diamonds are OKRs, color is status, a filled node is done, and small gray nodes are inactive.
 - Below 960 px, the tree is indented and nodes open in the sheet. From 960 px, it runs left to right and nodes open in the side panel.

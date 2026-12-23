@@ -110,10 +110,18 @@ const setBonus = (h, amount, unit, n) => {
 const monthStats = k => {
   const hs = S.habits.filter(h => !isOkr(h)); let got = 0;
   for (let d = k.slice(0, 8) + "01"; d <= k; d = add(d, 1)) hs.forEach(h => { got += earnedOn(h, d); });
-  return { got, pool: hs.reduce((t, h) => { const b = bonusOn(h, k); return t + (b && ((activeOn(h, k) && liveOn(h, k)) || countTo(h, k)) ? b.amount : 0); }, 0) };
+  return { got, pool: hs.reduce((t, h) => { const b = bonusOn(h, k); return t + (b && ((activeOn(h, k) && liveOn(h, k)) || countTo(h, k)) ? b.amount : 0); }, 0),
+    pace: hs.reduce((t, h) => t + (activeOn(h, k) && liveOn(h, k) ? bonusTo(h, k, expected(h, k)) : 0), 0) };
 };
-/* only daily habits are due every day; others join the count on the day they are done */
-const dayStats = k => { const hs = habitsOn(k).filter(h => !isOkr(h) && (done(k, h.id) || cadence(h) === "daily")), ds = hs.filter(h => done(k, h.id)); return { got: ds.reduce((t, h) => t + earnedOn(h, k), 0), n: ds.length, of: hs.length }; };
+/* only daily habits are due every day. Anything else done that day, such as a weekly habit or work on an OKR, is extra. */
+const isDaily = h => !isOkr(h) && cadence(h) === "daily";
+const dayStats = k => {
+  const hs = habitsOn(k), due = hs.filter(isDaily), n = due.filter(h => done(k, h.id)).length, got = hs.reduce((t, h) => t + earnedOn(h, k), 0);
+  const left = due.filter(h => !done(k, h.id)).reduce((t, h) => { const c = countTo(h, k); return t + valueOn(h, k) + bonusTo(h, k, c + 1) - bonusTo(h, k, c); }, 0);
+  return { got, could: got + left, n, of: due.length, extra: hs.filter(h => !isDaily(h) && done(k, h.id)).length };
+};
+/* 0 to 1, for shading a day; a day with only extras still shows */
+const dayShare = s => Math.max(s.of ? s.n / s.of : 0, s.extra ? 0.2 : 0);
 const earned = id => Object.keys(S.log).reduce((t, k) => t + S.habits.filter(h => !id || h.id === id).reduce((a, h) => a + earnedOn(h, k), 0), 0);
 
 /* ---------- status ---------- */
@@ -156,6 +164,8 @@ const editable = () => day === today() || unlocked === day;
 /* ---------- pieces ---------- */
 const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>';
 const LEFT = '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>', RIGHT = '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+const PENCIL = '<svg viewBox="0 0 24 24"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M18.4 2.9a2 2 0 0 1 2.8 2.8L12.5 14.4 9 15l.6-3.5z"/></svg>';
+const TO_TODAY = '<svg viewBox="0 0 24 24"><path d="M5 6l6 6-6 6M12 6l6 6-6 6M20 6v12"/></svg>';
 const UP = '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>', DOWN = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
 const lvl = r => r <= 0 ? "var(--line)" : `color-mix(in srgb, var(--acc) ${Math.round(25 + r * 75)}%, var(--line))`;
 const heat = (id, sel) => {
@@ -163,7 +173,7 @@ const heat = (id, sel) => {
   for (let k = start; k <= end; k = add(k, 1)) {
     let r = 0, tip;
     if (id) { r = done(k, id) ? 1 : 0; tip = r ? "Done" : "Not done"; }
-    else { const s = dayStats(k); r = s.of ? s.n / s.of : 0; tip = `${s.n} of ${s.of} done, ${money(s.got)}`; }
+    else { const s = dayStats(k); r = dayShare(s); tip = `${s.n} of ${s.of} done, ${money(s.got)}`; }
     h += `<button type="button" data-day="${k}" class="${k > t ? "fut" : ""}${sel && k === day ? " sel" : ""}" style="background:${lvl(r)}" title="${fmt(k, { month: "short", day: "numeric" })}: ${tip}" aria-label="${fmt(k, { month: "short", day: "numeric" })}: ${tip}"></button>`;
   }
   return `<div class="hm">${h}</div><div class="hmk"><span>${fmt(start, { month: "short", day: "numeric" })}</span><span>Today</span></div>`;
@@ -176,8 +186,8 @@ const weeks = () => {
 };
 
 /* ---------- tree ---------- */
-const shape = (h, st, on) => isOkr(h)
-  ? `<svg viewBox="0 0 24 24"><path class="sh-${st}${on ? " fill" : ""}" d="M12 2L22 12L12 22L2 12Z"/>${on ? `<path class="ck" d="M8 12l3 3 5-6"/>` : ""}</svg>`
+const shape = (h, st, on, worked) => isOkr(h)
+  ? `<svg viewBox="0 0 24 24"><path class="sh-${st}${on ? " fill" : ""}" d="M12 2L22 12L12 22L2 12Z"/>${on ? `<path class="ck" d="M8 12l3 3 5-6"/>` : worked ? `<path class="sh-${st} fill" d="M12 8.5L15.5 12L12 15.5L8.5 12Z"/>` : ""}</svg>`
   : `<svg viewBox="0 0 24 24"><circle class="sh-${st}${on ? " fill" : ""}" cx="12" cy="12" r="9.5"/>${on ? `<path class="ck" d="M8 12l3 3 5-6"/>` : ""}</svg>`;
 const isSel = (type, id) => sel.type === type && sel.id === id;
 const treeHtml = () => {
@@ -212,8 +222,8 @@ const treeHtml = () => {
     p.rows.forEach(({ h, y: hy, tall, sel: on }) => {
       const st = status(h, day), live = st !== "off" || done(day, h.id), okr = isOkr(h), hit = okr ? st === "full" : !!donePeriod(h, day) && live;
       const value = !live ? "" : okr ? percentOn(h, day) + "%" : bonusOn(h, day) ? money(bonusTo(h, day, countTo(h, day))) : "";
-      const check = live && !okr;
-      nodes += `<div class="hn${live ? "" : " dim"}${on ? " sel" : ""}" style="left:${X[2] - 20}px;top:${hy - tall / 2}px;height:${tall}px"><button type="button" class="mk" ${check ? `data-t="${h.id}" aria-pressed="${hit}" ${ed ? "" : "disabled"}` : `data-h="${h.id}" tabindex="-1"`} aria-label="${check ? "Done" : "Open"}: ${esc(h.name)}, ${STATUS[st]}">${shape(h, st, hit)}</button><button type="button" class="nl" data-h="${h.id}"><span class="nm">${esc(h.name)}</span><span class="v">${value}</span></button></div>`;
+      const worked = done(day, h.id);
+      nodes += `<div class="hn${live ? "" : " dim"}${on ? " sel" : ""}" style="left:${X[2] - 20}px;top:${hy - tall / 2}px;height:${tall}px"><button type="button" class="mk" ${live ? `data-t="${h.id}" aria-pressed="${okr ? worked : hit}" ${ed ? "" : `aria-disabled="true"`}` : `data-h="${h.id}" tabindex="-1"`} aria-label="${!live ? "Open" : okr ? "Worked on" : "Done"}: ${esc(h.name)}, ${STATUS[st]}">${shape(h, st, hit, worked)}</button><button type="button" class="nl" data-h="${h.id}"><span class="nm">${esc(h.name)}</span><span class="v">${value}</span></button></div>`;
     });
   });
   return `<div class="tree${w ? " w" : ""}" style="height:${y + 8}px"><svg class="edges" width="100%" height="${y + 8}" aria-hidden="true">${edges}</svg>${nodes}</div>`;
@@ -221,19 +231,29 @@ const treeHtml = () => {
 const KEY_HTML = `<div class="key"><span>${shape({}, "off")}KPI</span><span>${shape({ kind: "okr" }, "off")}OKR</span>${["on", "risk", "late"].map(k => `<span><i class="pd bg-${k}"></i>${STATUS[k]}</span>`).join("")}</div>`;
 
 /* ---------- main screen ---------- */
+const meter = (big, rest, share, side, pace) => `<div class="mt"><div class="mh"><b>${big}</b><span>${rest}</span><span class="side">${side}</span></div><div class="bar"><i style="width:${Math.min(1, share) * 100}%"></i>${pace ? `<em style="left:${Math.min(1, pace) * 100}%" title="On pace"></em>` : ""}</div></div>`;
+/* active habits that are not due every day: longer cadences first, then OKRs */
+const ORDER = ["weekly", "biweekly", "monthly"];
+/* whole days left after k: to the end of the week or month, or to an OKR's due date */
+const daysLeft = (h, k) => { if (isOkr(h)) return h.due ? dayNumber(h.due) - dayNumber(k) : Infinity; let n = 0; for (let d = add(k, 1); period(h, d) === period(h, k); d = add(d, 1)) n++; return n; };
+const SOON = { weekly: 2, biweekly: 3, monthly: 5 };
+const dueSoon = (h, k) => isOkr(h) ? percentOn(h, k) < 100 && daysLeft(h, k) <= 7 : !donePeriod(h, k) && daysLeft(h, k) <= SOON[cadence(h)];
+const othersOn = k => habitsOn(k).filter(h => !isDaily(h)).sort((a, b) => isOkr(a) - isOkr(b) || ORDER.indexOf(cadence(a)) - ORDER.indexOf(cadence(b)));
 const render = () => {
-  const s = dayStats(day), m = monthStats(day), t = today(), ed = editable(), month = fmt(day, { month: "long" });
+  const s = dayStats(day), m = monthStats(day), ed = editable(), past = day !== today(), month = fmt(day, { month: "long" });
+  /* the same rows show on every day, so the card never changes height */
+  const paid = S.habits.some(h => h.bonus || h.value), others = othersOn(day), waiting = others.filter(h => !isOkr(h) && !donePeriod(h, day)).length, soon = others.filter(h => dueSoon(h, day)).length;
   const off = shownOn(day).some(h => !activeOn(h, day));
   app.innerHTML = `<div class="col">
   ${starter ? `<section class="card"><p class="tip">${esc(starter.title || "Your plan")} is ready to replace the sample.</p><div class="btns"><button class="btn p" type="button" data-a="starter">Load ${esc(starter.title || "Plan")}</button></div></section>` : ""}
-  <section class="card">
+  <section class="card top-card">
     <div class="day"><button type="button" class="ib" data-go="-1" aria-label="Previous day">${LEFT}</button>
-      <div class="d"><b>${day === t ? "Today" : fmt(day, { weekday: "long" })}</b><span>${fmt(day, { month: "long", day: "numeric", year: "numeric" })}</span></div>
-      <button type="button" class="ib" data-go="1" aria-label="Next day" ${day >= t ? "disabled" : ""}>${RIGHT}</button></div>
-    <div class="earn"><b>${money(s.got)}</b><span>${s.n} of ${s.of} done</span></div>
-    <div class="bar"><i style="width:${s.of ? s.n / s.of * 100 : 0}%"></i></div>
-    ${m.pool ? `<div class="pool"><span>${month}</span><span>${money(m.got)} of ${money(m.pool)}</span></div>` : ""}
-    ${day !== t ? `<div class="past"><span>${ed ? "Editing a past day" : "Past days are locked"}</span>${ed ? `<button class="lk" type="button" data-a="lock">Done editing</button>` : `<button class="lk" type="button" data-a="unlock">Edit this day</button>`}<button class="lk" type="button" data-a="today">Back to today</button></div>` : ""}
+      ${past ? `<button type="button" class="ib${ed ? " on" : ""}" data-a="${ed ? "lock" : "unlock"}" aria-label="${ed ? "Done editing" : "Edit this day"}" title="${ed ? "Done editing" : "Edit this day"}">${ed ? CHECK : PENCIL}</button>` : `<span class="ib"></span>`}
+      <button type="button" class="d" data-a="calendar" aria-label="Choose a day"><b>${past ? fmt(day, { weekday: "long" }) : "Today"}${DOWN}</b><span>${fmt(day, { month: "long", day: "numeric", year: "numeric" })}</span></button>
+      ${past ? `<button type="button" class="ib" data-a="today" aria-label="Back to today" title="Back to today">${TO_TODAY}</button>` : `<span class="ib"></span>`}
+      <button type="button" class="ib" data-go="1" aria-label="Next day" ${past ? "" : "disabled"}>${RIGHT}</button></div>
+    ${meter(`${s.n} of ${s.of}`, "done", s.of ? s.n / s.of : 0, `${s.extra ? `<span>+${s.extra} extra</span>` : ""}${others.length ? `<button class="lk${soon ? " soon" : ""}" type="button" data-a="others">${soon ? `${soon} due soon` : waiting ? `${waiting} more open` : "More"}</button>` : ""}`)}
+    ${paid ? meter(money(s.got), `of ${money(s.could)}`, s.could ? s.got / s.could : 0, "<span>Day</span>") + meter(money(m.got), `of ${money(m.pool)}`, m.pool ? m.got / m.pool : 0, `<span>${month}</span>`, m.pool ? m.pace / m.pool : 0) : ""}
   </section>
   <section class="card tc">${off || !showInactive ? `<div class="tb"><button class="lk" type="button" data-a="inactive" aria-pressed="${!showInactive}">${showInactive ? "Hide Inactive" : "Show Inactive"}</button></div>` : ""}${treeHtml()}${S.groups.length ? KEY_HTML : ""}</section>
   <section class="card"><div class="sh"><h2>Activity</h2><span>${streak()} day streak</span></div>${heat(null, true)}</section>
@@ -261,7 +281,7 @@ const reportForm = (h, okr) => {
   const r = report(day, h.id), ed = editable(), at = donePeriod(h, day), here = done(day, h.id), d = draft && draft.id === h.id && draft.day === day ? draft : {};
   const when = day === today() ? "Today" : short(day), lock = ed ? "" : "disabled";
   return `<form id="report" class="sec" data-id="${h.id}"><div class="sh"><h3>Report</h3><span>${when}</span></div>
-  ${okr ? `<label class="f">Percent Complete<input name="pct" type="number" inputmode="numeric" min="0" max="100" value="${esc(d.pct ?? percentOn(h, day))}" ${lock}></label>`
+  ${okr ? `<button class="btn chk${here ? " p" : ""}" type="button" data-check="${h.id}" aria-pressed="${here}" ${lock}>${here ? "Worked on It" : "Mark Worked On"}</button><label class="f">Percent Complete<input name="pct" type="number" inputmode="numeric" min="0" max="100" value="${esc(d.pct ?? percentOn(h, day))}" ${lock}></label>`
     : `<button class="btn chk${here ? " p" : ""}" type="button" data-check="${h.id}" aria-pressed="${here}" ${lock}>${here ? "Done" : "Mark Done"}</button>${at && !here ? `<p class="tip">Already done this ${CADENCE[cadence(h)][1]}, on ${short(at)}.</p>` : ""}`}
   <label class="f">Note<textarea name="note" rows="2" maxlength="500" ${lock}>${esc(d.note ?? (r.note || ""))}</textarea></label>
   ${ed ? `<button class="btn" type="submit">Save Report</button>` : `<p class="tip">This day is locked. <button class="lk" type="button" data-a="unlock">Edit this day</button></p>`}</form>`;
@@ -280,9 +300,9 @@ const habitPanel = h => {
   ${st !== "off" || done(day, id) ? reportForm(h, okr) : ""}
   ${okr && st === "full" && next && !activeOn(next, today()) ? `<div class="sec"><p class="tip">Next: ${esc(next.name)}</p><button class="btn p" type="button" data-activate="${next.id}">Activate</button></div>` : ""}
   ${okr ? "" : moneyBlock(h)}
-  ${okr || !days ? "" : `<div class="sec">${heat(id)}</div>`}
+  ${days ? `<div class="sec">${heat(id)}</div>` : ""}
   ${past.length ? `<div class="sec"><h3>Past Reports</h3><ul class="log">${past.slice(0, 30).map(k => { const r = report(k, id); return `<li><div class="sh"><span>${short(k)}</span><span>${r.pct === undefined ? "" : r.pct + "%"}</span></div>${r.note ? `<p>${esc(r.note)}</p>` : ""}</li>`; }).join("")}</ul></div>` : ""}
-  <div class="sec">${kv([["Type", okr ? "OKR" : "KPI"], okr ? 0 : ["Cadence", h.spans && !h.cadence && st === "off" ? "Not set" : CADENCE[cadence(h)][0]], h.due ? ["Due", short(h.due)] : 0, okr || !days ? 0 : ["Days Done", days], !okr && days && cadence(h) === "daily" ? ["Streak", `${streak(id)} ${streak(id) === 1 ? "day" : "days"}`] : 0, earned(id) ? ["Earned", money(earned(id))] : 0, prev ? ["Follows", `<button class="lk" type="button" data-h="${prev.id}">${esc(prev.name)}</button>`] : 0, next ? ["Followed By", `<button class="lk" type="button" data-h="${next.id}">${esc(next.name)}</button>`] : 0])}</div>
+  <div class="sec">${kv([["Type", okr ? "OKR" : "KPI"], okr ? 0 : ["Cadence", h.spans && !h.cadence && st === "off" ? "Not set" : CADENCE[cadence(h)][0]], h.due ? ["Due", short(h.due)] : 0, days ? [okr ? "Days Worked" : "Days Done", days] : 0, !okr && days && cadence(h) === "daily" ? ["Streak", `${streak(id)} ${streak(id) === 1 ? "day" : "days"}`] : 0, earned(id) ? ["Earned", money(earned(id))] : 0, prev ? ["Follows", `<button class="lk" type="button" data-h="${prev.id}">${esc(prev.name)}</button>`] : 0, next ? ["Followed By", `<button class="lk" type="button" data-h="${next.id}">${esc(next.name)}</button>`] : 0])}</div>
   <div class="btns"><button class="btn" type="button" data-edit="${id}">Edit</button>${on ? `<button class="btn" type="button" data-pause="${id}">Pause</button>` : `<button class="btn p" type="button" data-activate="${id}">Activate</button>`}</div>`;
 };
 const panelHtml = () => {
@@ -290,10 +310,29 @@ const panelHtml = () => {
   return !x ? rootPanel() : sel.type === "habit" ? habitPanel(x) : groupPanel(x);
 };
 /* redraw the screen, and the open node sheet if there is one */
-const refresh = () => { const y = $("#panel") ? $("#panel").scrollTop : 0; render(); if ($("#panel")) $("#panel").scrollTop = y; if (open && open.type === "node") show(panelHtml(), true); };
+const refresh = () => { const y = $("#panel") ? $("#panel").scrollTop : 0; render(); if ($("#panel")) $("#panel").scrollTop = y; if (open && open.type === "node") show(panelHtml(), true); if (open && open.type === "others") othersSheet(true); };
 const select = (type, id) => { sel = { type, id }; close(); if (!wide.matches) { open = { type: "node" }; show(panelHtml()); } render(); };
 
 /* ---------- sheets ---------- */
+const calendarSheet = first => {
+  open = { type: "calendar", first };
+  const t = today(), last = first.slice(0, 8) + String(daysIn(first)).padStart(2, "0"); let cells = "<i></i>".repeat(parse(first).getDay());
+  for (let k = first; k <= last; k = add(k, 1)) {
+    const s = dayStats(k), r = k > t ? 0 : dayShare(s), label = `${fmt(k, { weekday: "long", month: "long", day: "numeric" })}${k > t ? "" : `: ${s.n} of ${s.of} done`}`;
+    cells += `<button type="button" data-day="${k}" class="${r > 0.5 ? "hi" : ""}${k === day ? " sel" : ""}${k === t ? " now" : ""}" ${r ? `style="background:${lvl(r)}"` : ""} ${k > t ? "disabled" : ""} aria-label="${label}">${+k.slice(8)}</button>`;
+  }
+  show(`<div class="shd"><button type="button" class="ib" data-month="-1" aria-label="Previous month">${LEFT}</button><h2>${fmt(first, { month: "long", year: "numeric" })}</h2><button type="button" class="ib" data-month="1" aria-label="Next month" ${last >= t ? "disabled" : ""}>${RIGHT}</button></div>
+  <div class="cal">${[..."SMTWTFS"].map(x => `<span>${x}</span>`).join("")}${cells}</div>`);
+};
+const othersSheet = keep => {
+  open = { type: "others" };
+  const list = othersOn(day), soon = list.filter(h => dueSoon(h, day)), all = list.filter(h => !soon.includes(h)), ed = editable();
+  const row = h => { const at = isOkr(h) ? (done(day, h.id) ? day : null) : donePeriod(h, day), n = daysLeft(h, day), left = n < 0 ? "Overdue" : n ? `${n} ${n === 1 ? "day" : "days"} left` : "Last day", st = status(h, day);
+    const sub = isOkr(h) ? `${percentOn(h, day)}%${dueSoon(h, day) ? ", " + left.toLowerCase() : ""}${at ? ", worked on" : ""}` : at ? `Done ${at === day ? "on this day" : short(at)}` : left;
+    return `<li><button type="button" class="mk" data-t="${h.id}" aria-pressed="${!!at}" ${ed ? "" : `aria-disabled="true"`} aria-label="${isOkr(h) ? "Worked on" : "Done"}: ${esc(h.name)}">${shape(h, st, isOkr(h) ? st === "full" : !!at, !!at)}</button><button type="button" class="kid" data-h="${h.id}"><span>${esc(h.name)}</span><span class="sub">${sub}</span></button></li>`; };
+  const part = (title, list) => list.length ? `<h3>${title}</h3><ul class="ml">${list.map(row).join("")}</ul>` : "";
+  show(`<div class="shd"><h2>Not Daily</h2>${X_BTN}</div><div class="oth">${part("Due Soon", soon)}${ORDER.map(c => part(CADENCE[c][0], all.filter(h => !isOkr(h) && cadence(h) === c))).join("")}${part("Milestones", all.filter(isOkr))}</div>`, keep);
+};
 const formSheet = (kind, id, activate) => {
   const isH = kind === "habit", x = id ? (isH ? S.habits : S.groups).find(o => o.id === id) : null;
   if (!groups().length && isH) return formSheet("group");
@@ -350,8 +389,10 @@ const download = (text, name) => {
 };
 const replaceAll = x => { S = x; starter = null; draft = null; sel = { type: "root" }; save(); close(); render(); };
 const erase = () => replaceAll(blank());
+const toastBox = $("#toast"); let toastTimer = 0;
+const toast = (text, action, label) => { toastBox.innerHTML = `<span>${esc(text)}</span><button class="lk" type="button" data-a="${action}">${esc(label)}</button>`; toastBox.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastBox.hidden = true; }, 5000); };
 const toggle = (id, again) => {
-  if (!editable()) return;
+  if (!editable()) return toast("This day is locked.", "unlock", "Edit This Day");
   /* already done on another day of this week or month: show it rather than log it twice */
   const at = donePeriod(S.habits.find(h => h.id === id), day);
   if (at && at !== day && !again) return select("habit", id);
@@ -376,6 +417,8 @@ const move = (kind, id, by) => {
 document.addEventListener("click", e => {
   const b = e.target.closest("button,[data-day]"); if (!b) { if (e.target === scrim) close(); return; }
   const d = b.dataset;
+  toastBox.hidden = true;
+  if (d.month) { const f = parse(open.first); f.setMonth(f.getMonth() + +d.month); return calendarSheet(dkey(f)); }
   if (d.t) return toggle(d.t);
   if (d.check) return toggle(d.check, true);
   if (d.h) return select("habit", d.h);
@@ -397,6 +440,8 @@ document.addEventListener("click", e => {
     case "manage": reordering = false; return manageSheet();
     case "reorder": reordering = !reordering; return manageSheet();
     case "settings": return settingsSheet();
+    case "calendar": return calendarSheet(day.slice(0, 8) + "01");
+    case "others": return othersSheet();
     case "newhabit": return formSheet("habit");
     case "newgroup": return formSheet("group");
     case "inactive": showInactive = !showInactive; return render();

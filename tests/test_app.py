@@ -69,7 +69,7 @@ class App:
         return self.page.locator(".total").inner_text()
 
     def earned(self):
-        return self.page.locator(".earn").inner_text().replace("\n", " ")
+        return [" ".join(t.split()) for t in self.page.locator(".mt .mh").all_inner_texts()]
 
     def names(self):
         return self.page.locator(".nm").all_inner_texts()
@@ -100,7 +100,7 @@ def test_value_change_keeps_past(new_app, server):
     assert app.total() == "$12 total"
     assert app.stored()["habits"][0]["past"] == [{"to": day(-1), "value": 2}]
     app.click("[data-go='-1']")
-    assert app.earned() == "$3 2 of 2 done"
+    assert app.earned()[:2] == ["2 of 2 done", "$3 of $3 Day"]
 
 
 def test_past_day_is_locked(new_app, server):
@@ -273,6 +273,55 @@ def test_report_note_and_percent(new_app, server):
     assert app.stored()["reports"] == {"2026-12-31": {"h1": {"note": "<b>Finished</b>", "pct": 100}}}
     assert app.page.locator(".log p").inner_text() == "<b>Finished</b>"
     assert "Complete" in app.page.locator(".st").inner_text()
+
+
+def test_top_card(new_app, server):
+    state = plan(december(3), **bonus(50, pct=90))
+    base = state["habits"][0]
+    state["habits"] += [{**base, "id": "w1", "name": "Movie", "cadence": "weekly", "bonus": {}}, {**base, "id": "o1", "name": "Book", "kind": "okr", "bonus": {}}]
+    app = new_app(json.dumps(state), now="2026-12-23T12:00:00")
+    height = lambda: app.page.locator(".top-card").bounding_box()["height"]
+    today = height()
+    assert app.earned() == ["0 of 1 done 1 more open", "$0 of $1.79 Day", "$5.38 of $50 December"]
+    app.click("[data-a=others]", "#sheet [data-t=w1]", "#sheet [data-t=o1]", "[data-a=close]")
+    assert app.earned()[0] == "0 of 1 done +2 extra More"
+    assert app.stored()["log"]["2026-12-23"] == ["w1", "o1"]
+    for step in ["[data-go='-1']", "[data-a=unlock]", "[data-a=lock]", "[data-a=today]"]:
+        app.click(step)
+        assert height() == today, step
+
+
+def test_due_soon(new_app, server):
+    def side(now, days=(), **fields):
+        app = new_app(json.dumps(plan(days, **fields)), now=f"{now}T12:00:00")
+        return app.page.locator("[data-a=others]").inner_text()
+
+    assert side("2026-12-23", cadence="weekly") == "1 more open"  # Wednesday
+    assert side("2026-12-24", cadence="weekly") == "1 due soon"
+    assert side("2026-12-24", ["2026-12-21"], cadence="weekly") == "More"
+    assert side("2026-12-25", cadence="monthly") == "1 more open"
+    assert side("2026-12-26", cadence="monthly") == "1 due soon"
+    assert side("2026-12-23", kind="okr", due="2026-12-30") == "1 due soon"
+    assert side("2026-12-23", kind="okr") == "More"
+
+
+def test_calendar(new_app, server):
+    app = new_app(json.dumps(plan(december(3))), now="2026-12-23T12:00:00")
+    app.click("[data-a=calendar]")
+    assert app.page.locator(".cal [data-day='2026-12-24']").is_disabled()
+    assert app.page.locator("[data-month='1']").is_disabled()
+    app.click("[data-month='-1']", ".cal [data-day='2026-11-15']")
+    assert "November 15, 2026" in app.page.locator(".day .d").inner_text()
+    assert app.page.locator("#sheet").is_hidden()
+
+
+def test_locked_day_explains_itself(new_app, server):
+    app = new_app(json.dumps(plan(december(3))), now="2026-12-23T12:00:00")
+    app.click("[data-go='-1']")
+    app.page.locator("[data-t=h1]").click(force=True)
+    assert "2026-12-22" not in app.stored()["log"]
+    app.click("#toast [data-a=unlock]", "[data-t=h1]")
+    assert app.stored()["log"]["2026-12-22"] == ["h1"]
 
 
 def test_reorder(new_app, server):
