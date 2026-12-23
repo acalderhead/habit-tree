@@ -10,6 +10,7 @@ Personal, mobile-first habit tracker. Static PWA on GitHub Pages: no build step,
 - Past earnings do not change when a habit's value changes. Read values with `valueOn(habit, day)`, never `habit.value`, for anything tied to a date.
 - A monthly bonus is a ceiling, never exceeded. `bonusTo()` applies the cap. A new amount is stored under the current month, so earlier months keep theirs.
 - Inactive habits never count against the user: they have no status, no due count, and no bonus.
+- A first visit starts empty. All data stays in the visitor's own browser.
 - Keep personal data out of the repository. `starter.json` is ignored by git, and GitHub Pages is public.
 - Use `ask()` for dialogs, never `alert()` or `confirm()`. The claude.ai preview blocks them.
 - Archive, never delete. A completed habit counts on its day even after it or its group is archived, so day totals and the all-time total agree.
@@ -52,6 +53,8 @@ The service worker registers on https only. Local runs do not use it unless a te
 - `value`: older field, dollars per day. The form shows it only for habits that already have one.
 - `past`: earlier values, oldest first, as `{ to, value }`. `to` is the last day that value applied.
 - `archivedOn`: first day the item is hidden. Items archived before this field existed do not have it.
+
+- `sample`: true only in data from versions that started with sample habits. Settings still offers to clear it.
 
 ## Status
 

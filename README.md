@@ -32,6 +32,7 @@ A small habit tracker that runs as a web app on a phone. Habits sit in a tree of
 - Data lives in `localStorage` under the key `habitTree.v1`, on one device and one browser only.
 - Use **Settings > Export Backup** to save a JSON file. Use **Import Backup** to restore it.
 - A new monthly amount applies from the current month. Earlier months keep the amount they had.
-- An optional `starter.json` beside the app replaces the sample on first run. It uses the backup format. Keep it out of a public repository, and use **Import Backup** on the phone instead.
+- The app starts empty. Nothing you enter is sent anywhere, so other visitors to the same address never see it.
+- An optional `starter.json` beside the app fills in the first run. It uses the backup format. Keep it out of a public repository, and use **Import Backup** on the phone instead.
 - Archived habits stay in past days, the heatmap, and earnings.
 - Clearing the browser's site data erases the habits. Export first.

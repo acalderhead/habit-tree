@@ -25,24 +25,6 @@ const period = (h, k) => ({ daily: k, weekly: Math.floor((dayNumber(k) - 3) / 7)
 const daysIn = k => { const [y, m] = k.split("-").map(Number); return new Date(y, m, 0).getDate(); };
 
 /* ---------- storage ---------- */
-const seed = () => {
-  const t = today(), start = add(t, -120), month = start.slice(0, 7), always = [{ from: start }];
-  const groups = ["Health", "Mind", "Craft"].map((name, order) => ({ id: uid(), name, order, archived: false }));
-  const habits = [
-    ["Walk 30 minutes", 0, { spans: always, bonus: { [month]: { amount: 40, pct: 90 } } }],
-    ["In bed by 11", 0, { spans: always, bonus: { [month]: { amount: 30, pct: 90 } } }],
-    ["Drink 8 glasses of water", 0, { spans: [] }],
-    ["Read 20 pages", 1, { spans: always, bonus: { [month]: { amount: 30, days: 20 } } }],
-    ["Call a friend", 1, { spans: always, cadence: "weekly" }],
-    ["Build a portfolio", 2, { spans: always, kind: "okr" }],
-  ].map(([name, g, more], order) => ({ id: uid(), name, groupId: groups[g].id, value: 0, order, archived: false, created: start, ...more }));
-  const log = {}, reports = { [add(t, -9)]: { [habits[5].id]: { pct: 40, note: "First two pages drafted." } } };
-  for (let k = start; k < t; k = add(k, 1)) {
-    const ids = habits.filter((h, i) => h.spans.length && !h.kind && (h.cadence ? parse(k).getDay() === 0 : Math.random() < 0.95 - i * 0.08)).map(h => h.id);
-    if (ids.length) log[k] = ids;
-  }
-  return { v: 1, sample: true, groups, habits, log, reports };
-};
 const blank = () => ({ v: 1, sample: false, groups: [], habits: [], log: {} });
 const isObj = x => !!x && typeof x === "object" && !Array.isArray(x);
 const isDay = k => /^\d{4}-\d{2}-\d{2}$/.test(k);
@@ -67,7 +49,7 @@ const valid = s => isObj(s) && s.v === 1 && isObj(s.log) && Array.isArray(s.grou
 const BAD = KEY + ".unreadable";
 const load = () => {
   const raw = localStorage.getItem(KEY);
-  if (raw === null) return seed();
+  if (raw === null) return blank();
   try { const s = JSON.parse(raw); if (valid(s)) return s; } catch (e) {}
   localStorage.setItem(BAD, raw);
   return blank();
@@ -202,7 +184,7 @@ const treeHtml = () => {
   const w = wide.matches, X = w ? [18, 150, 300] : [16, 44, 78], R = 9, all = shownOn(day), ed = editable();
   const parts = groups(true).map(g => { const hs = all.filter(h => h.groupId === g.id); return { g, hs, list: hs.filter(h => showInactive || activeOn(h, day) || done(day, h.id)) }; })
     .filter(p => p.hs.length || !p.g.archived);
-  if (!parts.length) return `<p class="empty">No habits yet. Add one from the list icon.</p>`;
+  if (!parts.length) return `<div class="empty"><p>No habits yet. What you add stays on this device.</p><div class="btns"><button class="btn" type="button" data-a="settings">Import Backup</button><button class="btn p" type="button" data-a="newhabit">Add Habit</button></div></div>`;
   /* wide: a parent sits on its first child's row with its label above. narrow: a parent has its own row, children below. */
   let y = w ? 8 : 48, edges = "", nodes = "";
   const rootY = () => w ? parts[0].y : 24;
@@ -253,7 +235,7 @@ const render = () => {
     ${m.pool ? `<div class="pool"><span>${month}</span><span>${money(m.got)} of ${money(m.pool)}</span></div>` : ""}
     ${day !== t ? `<div class="past"><span>${ed ? "Editing a past day" : "Past days are locked"}</span>${ed ? `<button class="lk" type="button" data-a="lock">Done editing</button>` : `<button class="lk" type="button" data-a="unlock">Edit this day</button>`}<button class="lk" type="button" data-a="today">Back to today</button></div>` : ""}
   </section>
-  <section class="card tc">${off || !showInactive ? `<div class="tb"><button class="lk" type="button" data-a="inactive" aria-pressed="${!showInactive}">${showInactive ? "Hide Inactive" : "Show Inactive"}</button></div>` : ""}${treeHtml()}${KEY_HTML}</section>
+  <section class="card tc">${off || !showInactive ? `<div class="tb"><button class="lk" type="button" data-a="inactive" aria-pressed="${!showInactive}">${showInactive ? "Hide Inactive" : "Show Inactive"}</button></div>` : ""}${treeHtml()}${S.groups.length ? KEY_HTML : ""}</section>
   <section class="card"><div class="sh"><h2>Activity</h2><span>${streak()} day streak</span></div>${heat(null, true)}</section>
   <section class="card"><div class="sh"><h2>Earned by Week</h2><span class="total">${money(earned())} total</span></div>${weeks()}</section></div>
   ${wide.matches ? `<aside class="card" id="panel">${panelHtml()}</aside>` : ""}`;
@@ -469,7 +451,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) retur
 
 render();
 wide.addEventListener("change", () => { close(); render(); });
-/* an optional starter.json beside the app replaces the sample; it holds personal data, so it is not in the repository */
-if (S.sample) fetch("starter.json").then(r => r.ok ? r.json() : null).then(x => { if (!x || !valid(x)) return; if (fresh) { S = x; save(); } else starter = x; render(); }).catch(() => {});
+/* an optional starter.json beside the app fills an empty first run; it holds personal data, so it is not in the repository */
+if (fresh || S.sample) fetch("starter.json").then(r => r.ok ? r.json() : null).then(x => { if (!x || !valid(x)) return; if (fresh) { S = x; save(); } else starter = x; render(); }).catch(() => {});
 if ("serviceWorker" in navigator && location.protocol === "https:" && !location.hostname.endsWith("claude.ai")) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

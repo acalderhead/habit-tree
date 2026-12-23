@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump VERSION after changing any file so phones pick up the update. */
-const VERSION = "habit-tree-v3";
+const VERSION = "habit-tree-v4";
 const FILES = ["./", "index.html", "app.css", "app.js", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("habit-tree-") && k !== VERSION).map(k => caches.delete(k))))); self.clients.claim(); });

@@ -151,9 +151,19 @@ def test_unreadable_data_is_set_aside(new_app, server):
     assert app.download("[data-a=getbad]").decode() == raw
 
 
-def test_clear_sample(new_app, server):
+def test_first_visit_is_empty(new_app, server):
     app = new_app()
-    assert len(app.names()) == 6
+    assert app.names() == [] and app.stored() == {"v": 1, "sample": False, "groups": [], "habits": [], "log": {}}
+    app.click("[data-a=newhabit]")  # with no groups, this asks for a group first
+    app.page.fill("[name=name]", "Health")
+    app.click("[type=submit]", "[data-a=newhabit]")
+    app.page.fill("[name=name]", "Walk")
+    app.click("[type=submit]", "[data-a=close]")
+    assert app.names() == ["Walk"]
+
+
+def test_clear_sample(new_app, server):
+    app = new_app(json.dumps({**sample_state(), "sample": True}))
     app.click("[data-a=settings]", "[data-a=clearsample]", "[data-a=yes]")
     assert app.stored()["habits"] == []
 
