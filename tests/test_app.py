@@ -335,6 +335,11 @@ def test_win(new_app, server):
     app.click("[data-t=h1]")
     assert toast.is_hidden() and app.page.locator(".confetti").count() == 1  # the day gets confetti, but no message
     assert app.page.locator(".mt.win").count() == 2 and app.page.locator(".mt.full").count() == 2
+    app.page.wait_for_timeout(700)  # let the check finish its animation
+    gaps = app.page.evaluate("""[...document.querySelectorAll('.mt.full .mh')].map(m => {
+        const p = document.createElement('i'); p.style.display = 'inline-block'; m.querySelector('span').append(p);
+        const gap = m.querySelector('svg').getBoundingClientRect().bottom - p.getBoundingClientRect().bottom; p.remove(); return Math.abs(gap); })""")
+    assert len(gaps) == 2 and max(gaps) < 0.5, gaps  # the check sits on the text's baseline
     app.click("[data-t=h1]")
     assert toast.is_hidden() and app.page.locator(".mt.full").count() == 0
     app = new_app(json.dumps(plan(december(27), **bonus(50, pct=90))), now="2026-12-28T12:00:00")
