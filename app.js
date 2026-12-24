@@ -144,7 +144,7 @@ const keptStats = k => {
 /* active milestones; one finished in an earlier month drops out */
 const projectStats = k => {
   const before = add(k.slice(0, 8) + "01", -1), hs = S.habits.filter(h => isOkr(h) && activeOn(h, k) && liveOn(h, k) && groupLive(h, k) && !complete(h, before)).sort(byTree).map(h => ({ h, ...taskCount(h, k) }));
-  return { n: hs.reduce((t, x) => t + x.n, 0), of: hs.reduce((t, x) => t + x.of, 0), parts: hs.map(x => ({ share: x.n / x.of, tip: `${x.h.name}: ${x.n} of ${x.of}` })) };
+  return { n: hs.reduce((t, x) => t + x.n, 0), of: hs.reduce((t, x) => t + x.of, 0), parts: hs.flatMap(x => Array.from({ length: x.of }, (_, i) => ({ share: i < x.n ? 1 : 0, tip: `${x.h.name}: ${x.n} of ${x.of}`, last: i === x.of - 1 }))) };
 };
 /* only daily habits are due every day. Anything else done that day, such as a weekly habit or work on an OKR, counts as a project. */
 const isDaily = h => !isOkr(h) && cadence(h) === "daily";
@@ -291,8 +291,8 @@ let cheer = []; /* bars that just filled, for one render */
 const fullBars = () => { const s = dayStats(day), m = monthStats(day), c = keptStats(day), p = projectStats(day); return [["kept", c.n, c.of], ["projects", p.n, p.of], ["count", s.n, s.of], ["day", s.got, s.could], ["month", m.got, m.pool]].filter(([, a, b]) => b && a / b >= FULL).map(([k]) => k); };
 /* cropped to the mark itself, so its bottom edge sits on the text's baseline */
 const TICK = '<svg viewBox="3.5 5.5 18 13"><path d="M5 12l5 5L20 7"/></svg>';
-/* one segment per item, each filled by its own share; past 20 they are too thin to read, so the bar is plain */
-const segments = parts => parts.length && parts.length <= 20 ? `<div class="bar seg">${parts.map((p, i) => `<i${p.share >= 1 ? ' class="f"' : p.share ? ' class="p"' : ""} style="--i:${i / parts.length};--f:${p.share * 100}%"${p.tip ? ` title="${esc(p.tip)}"` : ""}></i>`).join("")}</div>` : "";
+/* one segment per part, each filled by its own share. `last` ends a group with a wider gap. Too many to read makes a plain bar. */
+const segments = (parts, most = 20) => parts.length && parts.length <= most ? `<div class="bar seg">${parts.map((p, i) => `<i class="${p.share >= 1 ? "f" : p.share ? "p" : ""}${p.last ? " e" : ""}" style="--i:${i / parts.length};--f:${p.share * 100}%"${p.tip ? ` title="${esc(p.tip)}"` : ""}></i>`).join("")}</div>` : "";
 const meter = (key, big, rest, share, side, pace, bar) => `<div class="mt${share >= FULL ? " full" : ""}${cheer.includes(key) ? " win" : ""}"><div class="mh"><b>${big}</b><span>${rest}</span>${share >= FULL ? TICK : ""}<span class="side">${side}</span></div>${bar || `<div class="bar"><i style="width:${Math.min(1, share) * 100}%"></i>${pace ? `<em style="left:${Math.min(1, pace) * 100}%" title="On pace"></em>` : ""}</div>`}</div>`;
 /* active habits that are not due every day: longer cadences first, then OKRs */
 /* whole days left after k: to the end of the week or month, or to an OKR's due date */
@@ -318,7 +318,7 @@ const render = () => {
     ${meter("count", s.n, `of ${s.of}`, s.of ? s.n / s.of : 0, "<span>Day</span>", 0, segments(Array.from({ length: s.of }, (_, i) => ({ share: i < s.n ? 1 : 0 }))))}
     ${paid ? meter("day", money(s.got), `of ${money(s.could)}`, s.could ? s.got / s.could : 0, "<span>Day</span>") : ""}
     ${repeats ? meter("kept", kept.n, `of ${kept.of}`, kept.of ? kept.n / kept.of : 0, link("Month", "others", soon(false) ? `${soon(false)} due soon` : waiting ? `${waiting} more open` : ""), 0, segments(kept.parts)) : ""}
-    ${projects ? meter("projects", proj.n, `of ${proj.of}`, proj.of ? proj.n / proj.of : 0, link("Projects", "projects", soon(true) ? `${soon(true)} due soon` : ""), 0, segments(proj.parts)) : ""}
+    ${projects ? meter("projects", proj.n, `of ${proj.of}`, proj.of ? proj.n / proj.of : 0, link("Projects", "projects", soon(true) ? `${soon(true)} due soon` : ""), 0, segments(proj.parts, 40)) : ""}
     ${paid ? meter("month", money(m.got), `of ${money(m.pool)}`, m.pool ? m.got / m.pool : 0, `<span>${month}</span>`, m.pool ? m.pace / m.pool : 0) : ""}
   </section>
   <section class="card tc">${off || !showInactive ? `<div class="tb"><button class="lk" type="button" data-a="inactive" aria-pressed="${!showInactive}">${showInactive ? "Hide Inactive" : "Show Inactive"}</button></div>` : ""}${treeHtml()}${S.groups.length ? KEY_HTML : ""}</section>

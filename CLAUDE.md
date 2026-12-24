@@ -78,7 +78,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 - A past day shows progress, notes, and totals as of that day. Names, cadence, and due dates are not kept by date, so edits to them change past days too.
 - Sheets come down from the top, because the phone keyboard covers the bottom. They shrink to fit above it.
 - The calendar is always six weeks tall, so its arrows stay put.
-- The count bars have one segment per item, up to 20. Daily ones fill from the left. The others each fill by their own share: periods kept, or tasks done. A project without tasks counts as one. The money bars stay solid.
+- The count bars have one segment per item, up to 20. Daily ones fill from the left. Longer cadences have one per habit, filled by the share of periods kept. Projects have one per task, never partly filled, grouped by project with a wider gap, up to 40. A project without tasks counts as one. The money bars stay solid.
 - A full bar shows a check. Filling it plays a shine. The daily count adds confetti from the tapped circle, with no message. The month adds confetti and a message. Reduced motion turns the animation off.
 - "Due soon" means still open with 2 days left in the week, 3 in the 2 weeks, 5 in the month, or 7 before an OKR's due date.
 

@@ -288,6 +288,7 @@ def test_project_tasks(new_app, server):
     assert page.locator("[name=note]").input_value() == "Half typed"
     assert row() == "1 of 2 Projects" and page.locator("[data-h=h1] .v").inner_text() == "1 of 2"
     assert [task.get("done") for task in tasks()] == ["2026-12-31", None]
+    assert page.evaluate("[...document.querySelectorAll('.mt')[1].querySelectorAll('.seg i')].map(x => x.style.getPropertyValue('--f'))") == ["100%", "0%"]
     app.click("[data-finish]")
     assert "1 task is still open" in page.locator("#ask").inner_text()
     app.click("[data-a=yes]")

@@ -34,6 +34,7 @@ h2{font-size:17px;font-weight:600;margin:0}
 .bar.seg{display:flex;gap:3px;background:none}
 .bar.seg i{flex:1;background:var(--line)}
 .bar.seg .f{background:var(--acc)}
+.bar.seg .e:not(:last-child){margin-right:6px}
 .bar.seg .p{background:linear-gradient(90deg,var(--acc) var(--f),var(--line) 0)}
 .win .seg i::after{animation-duration:.35s;animation-delay:calc(.15s + var(--i)*.6s);animation-iteration-count:1}
 @keyframes shine{to{transform:translateX(100%)}}
