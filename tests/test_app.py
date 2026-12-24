@@ -331,7 +331,7 @@ def test_today_list(new_app, server):
     assert app.page.locator(".card").last.locator(".tree").count() == 1  # the tree is last
 
 
-def test_filter_theme_and_chart(new_app, server):
+def test_filter_and_theme(new_app, server):
     state = plan([])
     base = state["habits"][0]
     state["habits"] += [{**base, "id": "o1", "name": "Book", "kind": "okr", "due": "2026-12-26"}, {**base, "id": "x1", "name": "Later", "spans": []}]
@@ -346,21 +346,12 @@ def test_filter_theme_and_chart(new_app, server):
     assert "Later" in app.names()
     app.click("[data-a=theme]")
     assert theme() == ["dark", "rgb(17, 20, 24)"]
-    app.click("[data-v=sum]")
     page.reload()
-    assert theme()[0] == "dark" and page.locator("[data-v=sum]").get_attribute("aria-pressed") == "true"
+    assert theme()[0] == "dark"
     assert "theme" not in json.dumps(app.stored())
     app.click("[data-a=theme]")  # back to the device's own look, so it follows the device again
     page.reload()
     assert theme() == [None, "rgb(246, 247, 249)"]
-
-
-def test_cumulative_chart_ends_at_the_total(new_app, server):
-    app = new_app(json.dumps(sample_state()))
-    bars = lambda: [float(x[1:]) for x in app.page.locator(".wk i").evaluate_all("a => a.map(x => x.title)")]
-    weekly = bars()
-    app.click("[data-v=sum]")
-    assert bars()[-1] == sum(weekly) == 8 and bars() == sorted(bars())
 
 
 def test_top_card(new_app, server):
@@ -636,7 +627,7 @@ def test_tree_groups_by_cadence(new_app, server):
     assert rows()[-1] == "Milestones 0 of 1 done"
 
 
-def test_past_year_and_all_time(new_app, server):
+def test_past_year(new_app, server):
     def open_with(first):
         state = sample_state()
         state["log"] = {day: ["h1"] for day in [first, "2026-12-20"]}
@@ -649,9 +640,8 @@ def test_past_year_and_all_time(new_app, server):
 
     app = open_with("2025-03-10")
     assert chart(app) == (53, "Dec 2025", "$2.00 past year")
-    app.click("[data-v=sum]")
-    assert chart(app) == (22, "Mar 2025", "$4.00 all time")  # by month
-    assert app.page.locator(".wk i").last.get_attribute("title") == "$4.00"
+    bars = [bar.get_attribute("title") for bar in app.page.locator(".wk i").all()]
+    assert bars == ["$0.00"] * 52 + ["$2.00"]  # the check-off from 2025 is too old
     days = app.page.locator(".hm button")
     assert (days.first.get_attribute("data-day"), days.last.get_attribute("data-day")) == ("2025-12-21", "2026-12-23")
     grid = "document.querySelector('.hms')"
@@ -659,9 +649,6 @@ def test_past_year_and_all_time(new_app, server):
     app.page.evaluate(f"{grid}.scrollLeft = -300")
     app.click(".tree [data-t=h1]")
     assert app.page.evaluate(f"{grid}.scrollLeft") == -300  # a check does not move it
-    app = open_with("2026-08-03")
-    app.click("[data-v=sum]")
-    assert chart(app) == (21, "Aug 2026", "$4.00 all time")  # by week
 
 
 def test_wide_screen_uses_a_side_panel(new_app, server):

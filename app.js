@@ -76,7 +76,6 @@ const root = document.documentElement, bars = [...document.querySelectorAll("met
 const paintBars = () => bars.forEach((m, i) => { m.content = root.dataset.theme && pref("theme") ? barColors[+(root.dataset.theme === "dark")] : barColors[i]; });
 const setTheme = v => { pref("theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; paintBars(); };
 paintBars();
-let chart = pref("chart") === "sum" ? "sum" : "by";
 const fresh = localStorage.getItem(KEY) === null;
 let S = load();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { ask("This change could not be saved. Export a backup from Settings."); } };
@@ -232,21 +231,13 @@ const heat = (id, sel) => {
   }
   return `<div class="hms"><div class="hm">${h}</div><div class="hmm">${months}</div></div>`;
 };
-/* one bar per week over the past year. The running total covers everything instead, by month once there is more than a year of it. */
-const earnings = all => {
-  const t = today(), week = k => add(k, -parse(k).getDay()), days = Object.keys(S.log).filter(k => k <= t && S.log[k].length).sort(), first = days[0] || t;
-  const year = yearStart(), weekly = !all || first >= year, slot = weekly ? week : k => k.slice(0, 7), sums = {};
-  /* at least 12 bars, so the first ones are not huge */
-  const from = !all ? year : weekly ? [week(first), add(week(t), -77)].sort()[0] : first;
-  for (let k = from; k <= t; k = add(k, 1)) sums[slot(k)] = 0;
-  days.filter(k => k >= from).forEach(k => { S.habits.forEach(h => { sums[slot(k)] += earnedOn(h, k); }); });
-  return { sums: Object.values(sums), from: fmt(from, { month: "short", year: "numeric" }), unit: weekly ? "week" : "month" };
-};
+/* one bar per week over the past year */
 const earnedHtml = () => {
-  const all = chart === "sum", e = earnings(all), total = e.sums.reduce((a, b) => a + b, 0); let n = 0;
-  const bars = all ? e.sums.map(v => n += v) : e.sums, top = Math.max(...bars) || 1;
-  return `<section class="card"><div class="sh"><h2>Earned</h2><span class="total">${money(total)} ${all ? "all time" : "past year"}</span></div>${pick("chart", "Chart", [["by", "By Week"], ["sum", "Cumulative"]], chart)}
-  <div class="wk${bars.length > 26 ? " thin" : ""}">${bars.map(v => `<i class="${v ? "" : "z"}" style="height:${v / top * 100}%" title="${money(v)}"></i>`).join("")}</div><div class="hmk"><span>${e.from}</span><span>This ${e.unit}</span></div></section>`;
+  const from = yearStart(), first = dayNumber(from), t = today(), bars = Array(53).fill(0);
+  Object.keys(S.log).filter(k => k >= from && k <= t).forEach(k => S.habits.forEach(h => { bars[Math.floor((dayNumber(k) - first) / 7)] += earnedOn(h, k); }));
+  const top = Math.max(...bars) || 1;
+  return `<section class="card"><div class="sh"><h2>Earned by Week</h2><span class="total">${money(bars.reduce((a, b) => a + b, 0))} past year</span></div>
+  <div class="wk">${bars.map(v => `<i class="${v ? "" : "z"}" style="height:${v / top * 100}%" title="${money(v)}"></i>`).join("")}</div><div class="hmk"><span>${fmt(from, { month: "short", year: "numeric" })}</span><span>This week</span></div></section>`;
 };
 
 /* ---------- tree ---------- */
@@ -608,7 +599,6 @@ document.addEventListener("click", e => {
   toastBox.hidden = true;
   const at = b.getBoundingClientRect(); tapAt = [at.left + at.width / 2, at.top + at.height / 2];
   if (d.pick === "kind") { kind = d.v; return render(); }
-  if (d.pick === "chart") { chart = d.v; pref("chart", chart); return render(); }
   /* the page keeps its height, so a shorter tree does not pull the buttons away */
   if (d.pick === "filter") { filter = d.v; app.style.minHeight = filter === "all" ? "" : `${app.offsetHeight}px`; return render(); }
   if (d.month) { const f = parse(open.first); f.setMonth(f.getMonth() + +d.month); return calendarSheet(dkey(f)); }

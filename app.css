@@ -100,8 +100,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .hmk{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;margin-top:var(--s2)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:var(--s2) var(--s4);margin:0;font-size:15px}
 .kv dt{color:var(--mute)}.kv dd{margin:0;text-align:end}
-.wk{display:flex;align-items:flex-end;gap:4px;height:72px}
-.wk.thin{gap:1px}
+.wk{display:flex;align-items:flex-end;gap:1px;height:72px}
 .wk i{flex:1;background:var(--acc);border-radius:2px 2px 0 0;min-height:2px;opacity:.85}
 .wk i.z{background:var(--line);opacity:1}
 /* sheet */
