@@ -383,12 +383,35 @@ def test_calendar_keeps_its_height(new_app, server):
     state["habits"][0]["created"] = "2026-01-01"
     app = new_app(json.dumps(state), now="2026-08-31T12:00:00")
     app.click("[data-a=calendar]")
+    app.page.wait_for_timeout(400)  # let the sheet finish sliding in
     seen = set()
     for _ in range(7):  # August has six rows of days, February has four
         box = app.page.locator("#sheet").bounding_box()
         seen.add((box["y"], box["height"], app.page.locator("[data-month='-1']").bounding_box()["y"]))
         app.click("[data-month='-1']")
     assert len(seen) == 1, seen
+
+
+def test_sheets_stay_clear_of_the_keyboard(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    page, sheet = app.page, app.page.locator("#sheet")
+    box = lambda item: page.locator(item).last.bounding_box()
+    for opener in ["[data-a=calendar]", "[data-a=manage]", "[data-a=settings]", "[data-h=h1]"]:
+        app.click(opener)
+        page.wait_for_timeout(300)
+        assert sheet.bounding_box()["y"] == 0, opener
+        page.keyboard.press("Escape")
+    app.click("[data-h=h1]", "[data-edit=h1]")
+    # a keyboard shrinks the visual viewport and leaves the page's own size alone
+    page.locator("#f textarea, #f input").last.focus()
+    page.evaluate("Object.defineProperty(visualViewport, 'height', { value: 420, configurable: true }); visualViewport.dispatchEvent(new Event('resize'))")
+    page.wait_for_timeout(300)
+    assert sheet.bounding_box()["y"] + sheet.bounding_box()["height"] <= 420
+    field = page.evaluate("(r => [r.top, r.bottom])(document.activeElement.getBoundingClientRect())")
+    assert field[0] >= 0 and field[1] <= 420, field
+    page.evaluate("document.getElementById('sheet').scrollTo(0, 1e6)")
+    save = box("#f [type=submit]")
+    assert save["y"] + save["height"] <= 420, save
 
 
 def test_locked_day_explains_itself(new_app, server):

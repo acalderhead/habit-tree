@@ -282,7 +282,15 @@ const render = () => {
 
 /* ---------- node panel: beside the tree on a wide screen, a sheet on a phone ---------- */
 const close = () => { sheet.hidden = scrim.hidden = true; open = null; };
-const show = (html, keep) => { const y = keep ? sheet.scrollTop : 0; sheet.innerHTML = `<div class="grab"></div>${html}`; sheet.hidden = scrim.hidden = false; sheet.scrollTop = y; };
+const show = (html, keep) => { const y = keep ? sheet.scrollTop : 0; if (sheet.hidden) { sheet.classList.remove("in"); void sheet.offsetWidth; sheet.classList.add("in"); } sheet.innerHTML = `${html}<div class="grab"></div>`; sheet.hidden = scrim.hidden = false; sheet.scrollTop = y; };
+/* a phone keyboard covers the page without resizing it, so fit the sheet to the part still visible */
+const view = window.visualViewport;
+const fit = () => {
+  if (view.scale > 1.01) return; /* zoomed in, not a keyboard */
+  sheet.style.setProperty("--vt", `${view.offsetTop}px`); sheet.style.setProperty("--vh", `${view.height}px`);
+  const f = document.activeElement; if (sheet.contains(f) && f.matches("input,select,textarea")) f.scrollIntoView({ block: "nearest" });
+};
+if (view) ["resize", "scroll"].forEach(x => view.addEventListener(x, fit));
 const X_BTN = `<button class="ib" type="button" data-a="close" aria-label="Close">✕</button>`;
 const kv = rows => { const r = rows.filter(Boolean); return r.length ? `<dl class="kv">${r.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>` : ""; };
 const dot = st => `<i class="pd bg-${st}"></i>`;

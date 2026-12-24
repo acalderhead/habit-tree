@@ -94,8 +94,11 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .wk i.z{background:var(--line);opacity:1}
 /* sheet */
 #scrim{position:fixed;inset:0;background:rgb(0 0 0/.35);z-index:10}
-#sheet{position:fixed;left:0;right:0;bottom:0;z-index:11;max-width:520px;margin:0 auto;max-height:88vh;overflow-y:auto;background:var(--card);border-radius:18px 18px 0 0;padding:var(--s2) var(--s4) calc(var(--s5) + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgb(0 0 0/.2)}
-.grab{width:36px;height:4px;border-radius:2px;background:var(--line);margin:0 auto var(--s3)}
+/* sheets come down from the top, clear of the phone keyboard. --vt and --vh are the visible part of the screen */
+#sheet{position:fixed;left:0;right:0;top:var(--vt,0);z-index:11;max-width:520px;margin:0 auto;max-height:calc(var(--vh,100dvh) - var(--s4));overflow-y:auto;scroll-padding:var(--s5);background:var(--card);border-radius:0 0 18px 18px;padding:calc(var(--s4) + env(safe-area-inset-top)) var(--s4) var(--s2);box-shadow:0 8px 30px rgb(0 0 0/.2)}
+#sheet.in{animation:down .22s ease-out}
+@keyframes down{from{transform:translateY(-100%)}}
+.grab{width:36px;height:4px;border-radius:2px;background:var(--line);margin:var(--s4) auto 0}
 .shd{display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--s3)}
 .sec{margin-top:var(--s4);padding-top:var(--s4);border-top:1px solid var(--line)}
 label.f{display:block;margin-bottom:var(--s3);color:var(--mute);font-size:13px}
