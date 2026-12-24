@@ -286,9 +286,9 @@ def test_top_card(new_app, server):
     app = new_app(json.dumps(state), now="2026-12-23T12:00:00")
     height = lambda: app.page.locator(".top-card").bounding_box()["height"]
     today = height()
-    assert app.earned() == ["0 of 1 1 more open", "$0.00 of $1.79 Day", "$5.38 of $50.00 December"]
+    assert app.earned() == ["0 of 1 Day", "$0.00 of $1.79 Day", "0 of 5 1 more open", "$5.38 of $50.00 December"]
     app.click("[data-a=others]", "#sheet [data-t=w1]", "#sheet [data-t=o1]", "[data-a=close]")
-    assert app.earned()[0] == "0 of 1 2 projects"
+    assert app.earned()[0] == "0 of 1 Day" and app.earned()[2] == "1 of 5 2 projects"
     assert app.stored()["log"]["2026-12-23"] == ["w1", "o1"]
     for step in ["[data-go='-1']", "[data-a=unlock]", "[data-a=lock]", "[data-a=today]"]:
         app.click(step)
@@ -378,20 +378,50 @@ def test_calendar(new_app, server):
     assert app.page.locator("#sheet").is_hidden()
 
 
+def test_monthly_bar_counts_each_week_once(new_app, server):
+    def kept(now, days=(), **fields):
+        app = new_app(json.dumps(plan(days, **{"cadence": "weekly", **fields})), now=f"{now}T12:00:00")
+        return app, app.earned()[1].split(" of ")[0] + "/" + app.earned()[1].split()[2]
+
+    # January 2027 holds most of 4 weeks (Jan 3 to 30), March of 5
+    assert kept("2027-01-20")[1] == "0/4"
+    assert kept("2027-03-20")[1] == "0/5"
+    assert kept("2027-01-20", cadence="biweekly")[1] == "0/2"
+    assert kept("2027-01-20", cadence="monthly")[1] == "0/1"
+    # twice in one week counts once, and cramming the last week does not catch up
+    assert kept("2027-01-30", ["2027-01-25", "2027-01-26", "2027-01-27", "2027-01-28"])[1] == "1/4"
+    # starting partway through, only weeks still open count
+    assert kept("2027-01-20", spans=[{"from": "2027-01-20"}])[1] == "0/2"
+
+
+def test_a_week_counts_toward_the_month_with_most_of_it(new_app, server):
+    app = new_app(json.dumps(plan([], cadence="weekly", **bonus(20, days=5))), now="2027-01-01T12:00:00")
+    count = lambda: app.earned()[2]
+    assert count().startswith("0 of 4")
+    app.click("[data-t=h1]")  # this week is mostly December
+    assert "Counts toward December" in app.page.locator("#toast").inner_text()
+    assert count().startswith("0 of 4") and app.earned()[3] == "$0.00 of $20.00 January"
+    app.click("[data-go='-1']")  # December 31 shows how December ended
+    assert count().startswith("1 of 5") and app.earned()[3] == "$4.00 of $20.00 December"
+    app.click("[data-go='-1']")  # December 30 stays as it was
+    assert count().startswith("0 of 5")
+    assert app.total() == "$4.00 total"
+
+
 def test_daily_bar_is_segmented(new_app, server):
     def segments(count):
         state = plan([])
         base = state["habits"][0]
         state["habits"] = [{**base, "id": f"h{n}", "order": n} for n in range(count)] + [{**base, "id": "w1", "cadence": "weekly"}]
         app = new_app(json.dumps(state), now="2026-12-23T12:00:00")
-        return app, lambda: (app.page.locator(".seg i").count(), app.page.locator(".seg .f").count())
+        return app, lambda: (app.page.locator(".day + .mt .seg i").count(), app.page.locator(".day + .mt .seg .f").count())
 
     app, now = segments(6)
     assert now() == (6, 0)
     app.click("[data-t=h4]", "[data-t=h1]", "[data-t=w1]")  # weekly habits have no segment
     assert now() == (6, 2)
     app.page.wait_for_timeout(300)
-    colors = app.page.evaluate("[...document.querySelectorAll('.seg i')].map(x => getComputedStyle(x).backgroundColor)")
+    colors = app.page.evaluate("[...document.querySelector('.seg').children].map(x => getComputedStyle(x).backgroundColor)")
     assert len(set(colors[:2])) == len(set(colors[2:])) == 1 and colors[0] != colors[2], colors
     assert segments(21)[1]() == (0, 0)
 

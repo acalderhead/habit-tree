@@ -70,11 +70,13 @@ The service worker registers on https only. Local runs do not use it unless a te
 ## Design rules
 
 - The top card keeps the same height on every day. Add no row that depends on the day.
-- "X of Y done" counts daily habits only. Longer cadences and OKR work show as projects, and are listed under Projects in the tree's order, without lines.
+- The card has four bars: daily habits done today, money today, longer cadences kept this month, and money this month. OKRs are in none of the counts.
+- A week, 2 weeks, or month counts once, toward the month that holds most of its days (`home()`), and stays open until it ends. Money follows the same rule.
+- Longer cadences and OKR work show as projects, and are listed under Projects in the tree's order, without lines.
 - A past day shows progress, notes, and totals as of that day. Names, cadence, and due dates are not kept by date, so edits to them change past days too.
 - Sheets come down from the top, because the phone keyboard covers the bottom. They shrink to fit above it.
 - The calendar is always six weeks tall, so its arrows stay put.
-- The daily bar has one segment per daily habit, filled from the left, up to 20. The money bars stay solid.
+- The count bars have one segment per item, filled from the left, up to 20. The money bars stay solid.
 - A full bar shows a check. Filling it plays a shine. The daily count adds confetti from the tapped circle, with no message. The month adds confetti and a message. Reduced motion turns the animation off.
 - "Due soon" means still open with 2 days left in the week, 3 in the 2 weeks, 5 in the month, or 7 before an OKR's due date.
 

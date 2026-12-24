@@ -22,6 +22,12 @@ const cadence = h => h.cadence || "daily";
 const dayNumber = k => { const [y, m, d] = k.split("-").map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
 /* weeks start on Sunday; day number 3 (1970-01-04) was a Sunday */
 const period = (h, k) => ({ daily: k, weekly: Math.floor((dayNumber(k) - 3) / 7), biweekly: Math.floor((dayNumber(k) - 3) / 14), monthly: k.slice(0, 7) })[cadence(h)];
+/* a week or 2 weeks belongs to the month that holds most of its days; an even split goes to the month it ends in */
+const LENGTH = { weekly: 7, biweekly: 14 };
+const periodStart = (h, k) => { const n = LENGTH[cadence(h)]; return n ? add(k, -((dayNumber(k) - 3) % n)) : cadence(h) === "monthly" ? k.slice(0, 8) + "01" : k; };
+const home = (h, k) => { const n = LENGTH[cadence(h)]; return (n ? add(periodStart(h, k), n >> 1) : k).slice(0, 7); };
+/* first days of the periods that belong to month m */
+const periodsIn = (h, m) => { const n = LENGTH[cadence(h)], a = []; if (!n) return [m + "-01"]; for (let d = periodStart(h, m + "-01"); d.slice(0, 7) <= m; d = add(d, n)) if (home(h, d) === m) a.push(d); return a; };
 const daysIn = k => { const [y, m] = k.split("-").map(Number); return new Date(y, m, 0).getDate(); };
 
 /* ---------- storage ---------- */
@@ -93,15 +99,18 @@ const setValue = (h, v) => {
 const bonusOn = (h, k) => { const m = Object.keys(h.bonus || {}).filter(x => x <= k.slice(0, 7)).sort().pop(); return m && h.bonus[m].amount ? h.bonus[m] : null; };
 /* how many times earn the full amount in the month of k */
 const fullCount = (h, k) => {
-  const b = bonusOn(h, k) || { pct: 90 }, n = daysIn(k);
-  return b.days || b.pct / 100 * ({ daily: n, weekly: n / 7, biweekly: n / 14, monthly: 1 })[cadence(h)];
+  const b = bonusOn(h, k) || { pct: 90 }, times = cadence(h) === "daily" ? daysIn(k) : periodsIn(h, k.slice(0, 7)).length;
+  return b.days || b.pct / 100 * times;
 };
 /* only the first check-off in a week, 2 weeks or month counts */
 const counts = (h, k) => { if (!done(k, h.id)) return false; for (let d = add(k, -1); period(h, d) === period(h, k); d = add(d, -1)) if (done(d, h.id)) return false; return true; };
-const countTo = (h, k) => { let n = 0; for (let d = k.slice(0, 8) + "01"; d <= k; d = add(d, 1)) if (counts(h, d)) n++; return n; };
+const countTo = (h, k, m = k.slice(0, 7)) => { let n = 0; for (let d = LENGTH[cadence(h)] ? add(m + "-01", -13) : m + "-01"; d <= k; d = add(d, 1)) if (home(h, d) === m && counts(h, d)) n++; return n; };
+/* a month's last week can run into the next month, so the month's last day shows its final count */
+const closing = k => +k.slice(8) === daysIn(k) ? add(k, 13) : k;
+const monthCount = (h, k) => countTo(h, closing(k), k.slice(0, 7));
 /* the monthly amount is a ceiling: once it is reached, more days add nothing */
 const bonusTo = (h, k, n) => { const b = bonusOn(h, k); return b ? Math.min(b.amount, b.amount / fullCount(h, k) * n) : 0; };
-const earnedOn = (h, k) => { if (!done(k, h.id)) return 0; const n = bonusOn(h, k) && counts(h, k) ? countTo(h, k) : 0; return valueOn(h, k) + (n ? bonusTo(h, k, n) - bonusTo(h, k, n - 1) : 0); };
+const earnedOn = (h, k) => { if (!done(k, h.id)) return 0; const m = home(h, k), first = m + "-01", n = bonusOn(h, first) && counts(h, k) ? countTo(h, k, m) : 0; return valueOn(h, k) + (n ? bonusTo(h, first, n) - bonusTo(h, first, n - 1) : 0); };
 const setBonus = (h, amount, unit, n) => {
   const old = bonusOn(h, today());
   if (old ? old.amount === amount && old[unit] === n : !amount) return;
@@ -109,9 +118,21 @@ const setBonus = (h, amount, unit, n) => {
 };
 const monthStats = k => {
   const hs = S.habits.filter(h => !isOkr(h)); let got = 0;
-  for (let d = k.slice(0, 8) + "01"; d <= k; d = add(d, 1)) hs.forEach(h => { got += earnedOn(h, d); });
-  return { got, pool: hs.reduce((t, h) => { const b = bonusOn(h, k); return t + (b && ((activeOn(h, k) && liveOn(h, k)) || countTo(h, k)) ? b.amount : 0); }, 0),
+  for (let d = k.slice(0, 8) + "01"; d <= k; d = add(d, 1)) hs.forEach(h => { if (done(d, h.id)) got += valueOn(h, d); });
+  hs.forEach(h => { got += bonusTo(h, k, monthCount(h, k)); });
+  return { got, pool: hs.reduce((t, h) => { const b = bonusOn(h, k); return t + (b && ((activeOn(h, k) && liveOn(h, k)) || monthCount(h, k)) ? b.amount : 0); }, 0),
     pace: hs.reduce((t, h) => t + (activeOn(h, k) && liveOn(h, k) ? bonusTo(h, k, expected(h, k)) : 0), 0) };
+};
+/* weeks, 2 weeks and months kept in the month of k, out of those that belong to it. A period is owed if the habit is active when it ends. */
+const keptStats = k => {
+  const m = k.slice(0, 7), to = closing(k); let n = 0, of = 0;
+  S.habits.filter(h => !isOkr(h) && !isDaily(h)).forEach(h => periodsIn(h, m).forEach(s => {
+    const e = LENGTH[cadence(h)] ? add(s, LENGTH[cadence(h)] - 1) : m + "-" + daysIn(s); let hit = false;
+    for (let d = s; d <= e && d <= to; d = add(d, 1)) if (done(d, h.id)) { hit = true; break; }
+    if (hit) n++;
+    if (hit || (activeOn(h, e) && liveOn(h, e) && liveOn(S.groups.find(g => g.id === h.groupId) || {}, e))) of++;
+  }));
+  return { n, of };
 };
 /* only daily habits are due every day. Anything else done that day, such as a weekly habit or work on an OKR, counts as a project. */
 const isDaily = h => !isOkr(h) && cadence(h) === "daily";
@@ -235,7 +256,7 @@ const treeHtml = () => {
     p.cads.forEach(b => { nodes += `<div class="cn" style="left:${X[2] - 4}px;top:${w ? b.y - 31 : b.y - 14}px"><i></i><span>${b.name}</span><span class="gc">${b.sub}</span></div>`; });
     p.cads.flatMap(b => b.rows).forEach(({ h, y: hy, tall, sel: on }) => {
       const st = status(h, day), live = st !== "off" || done(day, h.id), okr = isOkr(h), hit = okr ? st === "full" : !!donePeriod(h, day) && live;
-      const value = !live ? "" : okr ? percentOn(h, day) + "%" : bonusOn(h, day) ? money(bonusTo(h, day, countTo(h, day))) : "";
+      const value = !live ? "" : okr ? percentOn(h, day) + "%" : bonusOn(h, day) ? money(bonusTo(h, day, monthCount(h, day))) : "";
       const worked = done(day, h.id);
       nodes += `<div class="hn${live ? "" : " dim"}${on ? " sel" : ""}" style="left:${X[3] - 20}px;top:${hy - tall / 2}px;height:${tall}px"><button type="button" class="mk" ${live ? `data-t="${h.id}" aria-pressed="${okr ? worked : hit}" ${ed ? "" : `aria-disabled="true"`}` : `data-h="${h.id}" tabindex="-1"`} aria-label="${!live ? "Open" : okr ? "Worked on" : "Done"}: ${esc(h.name)}, ${STATUS[st]}">${shape(h, st, hit, worked)}</button><button type="button" class="nl" data-h="${h.id}"><span class="nm">${esc(h.name)}</span><span class="v">${value}</span></button></div>`;
     });
@@ -248,7 +269,7 @@ const KEY_HTML = `<div class="key"><span>${shape({}, "off")}KPI</span><span>${sh
 /* money adds up in fractions of a cent, so full allows for rounding */
 const FULL = 1 - 1e-6;
 let cheer = []; /* bars that just filled, for one render */
-const fullBars = () => { const s = dayStats(day), m = monthStats(day); return [["count", s.n, s.of], ["day", s.got, s.could], ["month", m.got, m.pool]].filter(([, a, b]) => b && a / b >= FULL).map(([k]) => k); };
+const fullBars = () => { const s = dayStats(day), m = monthStats(day), c = keptStats(day); return [["kept", c.n, c.of], ["count", s.n, s.of], ["day", s.got, s.could], ["month", m.got, m.pool]].filter(([, a, b]) => b && a / b >= FULL).map(([k]) => k); };
 /* cropped to the mark itself, so its bottom edge sits on the text's baseline */
 const TICK = '<svg viewBox="3.5 5.5 18 13"><path d="M5 12l5 5L20 7"/></svg>';
 /* one segment per daily habit, filled from the left; past 20 they are too thin to count, so the bar is plain */
@@ -263,7 +284,9 @@ const othersOn = k => habitsOn(k).filter(h => !isDaily(h)).sort((a, b) => isOkr(
 const render = () => {
   const s = dayStats(day), m = monthStats(day), ed = editable(), past = day !== today(), month = fmt(day, { month: "long" });
   /* the same rows show on every day, so the card never changes height */
+  const kept = keptStats(day), repeats = S.habits.some(h => !isOkr(h) && !isDaily(h) && (!h.spans || h.spans.length));
   const paid = S.habits.some(h => h.bonus || h.value), others = othersOn(day), waiting = others.filter(h => !isOkr(h) && !donePeriod(h, day)).length, soon = others.filter(h => dueSoon(h, day)).length;
+  const projects = others.length ? `<button class="lk" type="button" data-a="others">${[s.projects ? `${s.projects} ${s.projects === 1 ? "project" : "projects"}` : "", soon ? `${soon} due soon` : waiting ? `${waiting} more open` : ""].filter(Boolean).join(" · ") || "More"}${RIGHT}</button>` : "";
   const off = shownOn(day).some(h => !activeOn(h, day));
   app.innerHTML = `<div class="col">
   ${starter ? `<section class="card"><p class="tip">${esc(starter.title || "Your plan")} is ready to replace the sample.</p><div class="btns"><button class="btn p" type="button" data-a="starter">Load ${esc(starter.title || "Plan")}</button></div></section>` : ""}
@@ -273,8 +296,10 @@ const render = () => {
       <button type="button" class="d" data-a="calendar" aria-label="Choose a day"><b>${past ? fmt(day, { weekday: "long" }) : "Today"}${DOWN}</b><span>${fmt(day, { month: "long", day: "numeric", year: "numeric" })}</span></button>
       ${past ? `<button type="button" class="ib" data-a="today" aria-label="Back to today" title="Back to today">${TO_TODAY}</button>` : `<span class="ib"></span>`}
       <button type="button" class="ib" data-go="1" aria-label="Next day" ${past ? "" : "disabled"}>${RIGHT}</button></div>
-    ${meter("count", s.n, `of ${s.of}`, s.of ? s.n / s.of : 0, others.length ? `<button class="lk" type="button" data-a="others">${[s.projects ? `${s.projects} ${s.projects === 1 ? "project" : "projects"}` : "", soon ? `${soon} due soon` : waiting ? `${waiting} more open` : ""].filter(Boolean).join(" · ") || "More"}${RIGHT}</button>` : "", 0, segments(s.n, s.of))}
-    ${paid ? meter("day", money(s.got), `of ${money(s.could)}`, s.could ? s.got / s.could : 0, "<span>Day</span>") + meter("month", money(m.got), `of ${money(m.pool)}`, m.pool ? m.got / m.pool : 0, `<span>${month}</span>`, m.pool ? m.pace / m.pool : 0) : ""}
+    ${meter("count", s.n, `of ${s.of}`, s.of ? s.n / s.of : 0, repeats ? "<span>Day</span>" : projects, 0, segments(s.n, s.of))}
+    ${paid ? meter("day", money(s.got), `of ${money(s.could)}`, s.could ? s.got / s.could : 0, "<span>Day</span>") : ""}
+    ${repeats ? meter("kept", kept.n, `of ${kept.of}`, kept.of ? kept.n / kept.of : 0, projects || `<span>${month}</span>`, 0, segments(kept.n, kept.of)) : ""}
+    ${paid ? meter("month", money(m.got), `of ${money(m.pool)}`, m.pool ? m.got / m.pool : 0, `<span>${month}</span>`, m.pool ? m.pace / m.pool : 0) : ""}
   </section>
   <section class="card tc">${off || !showInactive ? `<div class="tb"><button class="lk" type="button" data-a="inactive" aria-pressed="${!showInactive}">${showInactive ? "Hide Inactive" : "Show Inactive"}</button></div>` : ""}${treeHtml()}${S.groups.length ? KEY_HTML : ""}</section>
   <section class="card"><div class="sh"><h2>Activity</h2><span>${streak()} day streak</span></div>${heat(null, true)}</section>
@@ -306,18 +331,19 @@ const rootPanel = () => {
 const groupPanel = g => `<div class="shd"><h2>${esc(g.name)}</h2>${wide.matches ? "" : X_BTN}</div>${g.about ? `<p class="tip">${esc(g.about)}</p>` : ""}
   ${kids(shownOn(day).filter(h => h.groupId === g.id).sort((a, b) => activeOn(b, day) - activeOn(a, day)).map(h => [`data-h="${h.id}"`, h.name, STATUS[status(h, day)], status(h, day)]))}
   ${g.areas ? `<div class="sec"><dl class="defs">${g.areas.map(a => `<dt>${esc(a.name)}</dt><dd>${esc(a.about || "")}</dd>`).join("")}</dl></div>` : ""}`;
+const countsToward = h => `Counts toward ${fmt(home(h, day) + "-01", { month: "long" })}`;
 const reportForm = (h, okr) => {
   const r = report(day, h.id), ed = editable(), at = donePeriod(h, day), here = done(day, h.id), d = draft && draft.id === h.id && draft.day === day ? draft : {};
   const when = day === today() ? "Today" : short(day), lock = ed ? "" : "disabled";
   return `<form id="report" class="sec" data-id="${h.id}"><div class="sh"><h3>Report</h3><span>${when}</span></div>
   ${okr ? `<button class="btn chk${here ? " p" : ""}" type="button" data-check="${h.id}" aria-pressed="${here}" ${lock}>${here ? "Worked on It" : "Mark Worked On"}</button><label class="f">Percent Complete<input name="pct" type="number" inputmode="numeric" min="0" max="100" value="${esc(d.pct ?? percentOn(h, day))}" ${lock}></label>`
-    : `<button class="btn chk${here ? " p" : ""}" type="button" data-check="${h.id}" aria-pressed="${here}" ${lock}>${here ? "Done" : "Mark Done"}</button>${at && !here ? `<p class="tip">Already done this ${CADENCE[cadence(h)][1]}, on ${short(at)}.</p>` : ""}`}
+    : `<button class="btn chk${here ? " p" : ""}" type="button" data-check="${h.id}" aria-pressed="${here}" ${lock}>${here ? "Done" : "Mark Done"}</button>${at && !here ? `<p class="tip">Already done this ${CADENCE[cadence(h)][1]}, on ${short(at)}.</p>` : ""}${home(h, day) !== day.slice(0, 7) ? `<p class="tip">${countsToward(h)}, which has most of this ${CADENCE[cadence(h)][1]}.</p>` : ""}`}
   <label class="f">Note<textarea name="note" rows="2" maxlength="500" ${lock}>${esc(d.note ?? (r.note || ""))}</textarea></label>
   ${ed ? `<button class="btn" type="submit">Save Report</button>` : `<p class="tip">This day is locked. <button class="lk" type="button" data-a="unlock">Edit this day</button></p>`}</form>`;
 };
 const moneyBlock = h => {
   const b = bonusOn(h, day); if (!b) return "";
-  const n = countTo(h, day), full = fullCount(h, day), got = bonusTo(h, day, n), unit = CADENCE[cadence(h)][1];
+  const n = monthCount(h, day), full = fullCount(h, day), got = bonusTo(h, day, n), unit = CADENCE[cadence(h)][1];
   return `<div class="sec"><div class="sh"><h3>${fmt(day, { month: "long" })}</h3><span>${money(got)} of ${money(b.amount)}</span></div><div class="bar"><i style="width:${got / b.amount * 100}%"></i></div>
   ${kv([["Done", `${n} of ${Math.ceil(full - 1e-9)}`], ["Rate", `${money(b.amount / full)} per ${unit}`]])}${got >= b.amount ? `<p class="tip">Full amount reached.</p>` : ""}</div>`;
 };
@@ -460,6 +486,8 @@ const toggle = (id, again) => {
   cheer = fullBars().filter(k => !before.includes(k)); refresh();
   if (cheer.includes("month")) { confetti([[0, innerHeight], [innerWidth, innerHeight]], 70); toast(`Full ${money(monthStats(day).pool)} earned for ${fmt(day, { month: "long" })}`); }
   else if (cheer.includes("count")) confetti([tapAt], 45);
+  const h = S.habits.find(x => x.id === id);
+  if (i < 0 && !isOkr(h) && home(h, day) !== day.slice(0, 7)) toast(countsToward(h));
   cheer = [];
 };
 const setArch = (id, kind, v) => { const x = (kind === "group" ? S.groups : S.habits).find(o => o.id === id); x.archived = v; if (v) x.archivedOn = today(); else delete x.archivedOn; save(); render(); };
