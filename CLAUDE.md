@@ -68,7 +68,8 @@ The service worker registers on https only. Local runs do not use it unless a te
 ## Design rules
 
 - The top card keeps the same height on every day. Add no row that depends on the day.
-- "X of Y done" counts daily habits only. Longer cadences and OKR work show as projects, and are listed under Projects.
+- "X of Y done" counts daily habits only. Longer cadences and OKR work show as projects, and are listed under Projects in the tree's order, without lines.
+- A past day shows progress, notes, and totals as of that day. Names, cadence, and due dates are not kept by date, so edits to them change past days too.
 - A full bar shows a check. Filling it plays a shine. The daily count adds confetti from the tapped circle, with no message. The month adds confetti and a message. Reduced motion turns the animation off.
 - "Due soon" means still open with 2 days left in the week, 3 in the 2 weeks, 5 in the month, or 7 before an OKR's due date.
 

@@ -122,7 +122,7 @@ const dayStats = k => {
 };
 /* 0 to 1, for shading a day; a day with only projects still shows */
 const dayShare = s => Math.max(s.of ? s.n / s.of : 0, s.projects ? 0.2 : 0);
-const earned = id => Object.keys(S.log).reduce((t, k) => t + S.habits.filter(h => !id || h.id === id).reduce((a, h) => a + earnedOn(h, k), 0), 0);
+const earned = (id, to = today()) => Object.keys(S.log).filter(k => k <= to).reduce((t, k) => t + S.habits.filter(h => !id || h.id === id).reduce((a, h) => a + earnedOn(h, k), 0), 0);
 
 /* ---------- status ---------- */
 const report = (k, id) => ((S.reports || {})[k] || {})[id] || {};
@@ -158,7 +158,7 @@ const groupStatus = hs => {
   const a = hs.map(h => ({ on: 2, full: 2, open: 2, risk: 1, late: 0 })[status(h, day)]).filter(x => x !== undefined), avg = a.reduce((t, x) => t + x, 0) / a.length;
   return !a.length ? "off" : avg >= 1.5 ? "on" : avg >= 0.75 ? "risk" : "late";
 };
-const streak = (id) => { let n = 0, k = today(); if (!(id ? done(k, id) : (S.log[k] || []).length)) k = add(k, -1); while (id ? done(k, id) : (S.log[k] || []).length) { n++; k = add(k, -1); } return n; };
+const streak = (id, k = today()) => { let n = 0; if (!(id ? done(k, id) : (S.log[k] || []).length)) k = add(k, -1); while (id ? done(k, id) : (S.log[k] || []).length) { n++; k = add(k, -1); } return n; };
 const editable = () => day === today() || unlocked === day;
 
 /* ---------- pieces ---------- */
@@ -269,7 +269,7 @@ const render = () => {
       <button type="button" class="d" data-a="calendar" aria-label="Choose a day"><b>${past ? fmt(day, { weekday: "long" }) : "Today"}${DOWN}</b><span>${fmt(day, { month: "long", day: "numeric", year: "numeric" })}</span></button>
       ${past ? `<button type="button" class="ib" data-a="today" aria-label="Back to today" title="Back to today">${TO_TODAY}</button>` : `<span class="ib"></span>`}
       <button type="button" class="ib" data-go="1" aria-label="Next day" ${past ? "" : "disabled"}>${RIGHT}</button></div>
-    ${meter("count", s.n, `of ${s.of}`, s.of ? s.n / s.of : 0, `${s.projects ? `<span>${s.projects} ${s.projects === 1 ? "project" : "projects"}</span>` : ""}${others.length ? `<button class="lk" type="button" data-a="others">${soon ? `${soon} due soon` : waiting ? `${waiting} more open` : "More"}${RIGHT}</button>` : ""}`)}
+    ${meter("count", s.n, `of ${s.of}`, s.of ? s.n / s.of : 0, others.length ? `<button class="lk" type="button" data-a="others">${[s.projects ? `${s.projects} ${s.projects === 1 ? "project" : "projects"}` : "", soon ? `${soon} due soon` : waiting ? `${waiting} more open` : ""].filter(Boolean).join(" · ") || "More"}${RIGHT}</button>` : "")}
     ${paid ? meter("day", money(s.got), `of ${money(s.could)}`, s.could ? s.got / s.could : 0, "<span>Day</span>") + meter("month", money(m.got), `of ${money(m.pool)}`, m.pool ? m.got / m.pool : 0, `<span>${month}</span>`, m.pool ? m.pace / m.pool : 0) : ""}
   </section>
   <section class="card tc">${off || !showInactive ? `<div class="tb"><button class="lk" type="button" data-a="inactive" aria-pressed="${!showInactive}">${showInactive ? "Hide Inactive" : "Show Inactive"}</button></div>` : ""}${treeHtml()}${S.groups.length ? KEY_HTML : ""}</section>
@@ -310,8 +310,8 @@ const moneyBlock = h => {
   ${kv([["Done", `${n} of ${Math.ceil(full - 1e-9)}`], ["Rate", `${money(b.amount / full)} per ${unit}`]])}${got >= b.amount ? `<p class="tip">Full amount reached.</p>` : ""}</div>`;
 };
 const habitPanel = h => {
-  const g = S.groups.find(x => x.id === h.groupId), st = status(h, day), okr = isOkr(h), id = h.id, days = Object.values(S.log).filter(a => a.includes(id)).length;
-  const past = reportDays(id), next = S.habits.find(x => x.follows === id), prev = S.habits.find(x => x.id === h.follows), on = openSpan(h);
+  const g = S.groups.find(x => x.id === h.groupId), st = status(h, day), okr = isOkr(h), id = h.id, days = Object.keys(S.log).filter(k => k <= day && done(k, id)).length; /* the panel shows the item as of the day on screen */
+  const past = reportDays(id).filter(k => k <= day), next = S.habits.find(x => x.follows === id), prev = S.habits.find(x => x.id === h.follows), on = openSpan(h);
   const lead = `<div class="shd"><h2>${esc(h.name)}</h2>${wide.matches ? "" : X_BTN}</div><p class="st">${dot(st)}${STATUS[st]}<span class="sub">${esc([h.code, g && g.name, h.area].filter(Boolean).join(" · "))}</span></p>${h.about ? `<p class="tip">${esc(h.about)}</p>` : ""}`;
   return `${lead}
   ${st !== "off" || done(day, id) ? reportForm(h, okr) : ""}
@@ -319,7 +319,7 @@ const habitPanel = h => {
   ${okr ? "" : moneyBlock(h)}
   ${days ? `<div class="sec">${heat(id)}</div>` : ""}
   ${past.length ? `<div class="sec"><h3>Past Reports</h3><ul class="log">${past.slice(0, 30).map(k => { const r = report(k, id); return `<li><div class="sh"><span>${short(k)}</span><span>${r.pct === undefined ? "" : r.pct + "%"}</span></div>${r.note ? `<p>${esc(r.note)}</p>` : ""}</li>`; }).join("")}</ul></div>` : ""}
-  <div class="sec">${kv([["Type", okr ? "OKR" : "KPI"], okr ? 0 : ["Cadence", h.spans && !h.cadence && st === "off" ? "Not set" : CADENCE[cadence(h)][0]], on ? [on.from > today() ? "Starts" : "Started", fmt(on.from, { month: "short", day: "numeric", year: "numeric" })] : 0, h.due ? ["Due", short(h.due)] : 0, days ? [okr ? "Days Worked" : "Days Done", days] : 0, !okr && days && cadence(h) === "daily" ? ["Streak", `${streak(id)} ${streak(id) === 1 ? "day" : "days"}`] : 0, earned(id) ? ["Earned", money(earned(id))] : 0, prev ? ["Follows", `<button class="lk" type="button" data-h="${prev.id}">${esc(prev.name)}</button>`] : 0, next ? ["Followed By", `<button class="lk" type="button" data-h="${next.id}">${esc(next.name)}</button>`] : 0])}</div>
+  <div class="sec">${kv([["Type", okr ? "OKR" : "KPI"], okr ? 0 : ["Cadence", h.spans && !h.cadence && st === "off" ? "Not set" : CADENCE[cadence(h)][0]], on ? [on.from > today() ? "Starts" : "Started", fmt(on.from, { month: "short", day: "numeric", year: "numeric" })] : 0, h.due ? ["Due", short(h.due)] : 0, days ? [okr ? "Days Worked" : "Days Done", days] : 0, !okr && days && cadence(h) === "daily" ? ["Streak", `${streak(id, day)} ${streak(id, day) === 1 ? "day" : "days"}`] : 0, earned(id, day) ? ["Earned", money(earned(id, day))] : 0, prev ? ["Follows", `<button class="lk" type="button" data-h="${prev.id}">${esc(prev.name)}</button>`] : 0, next ? ["Followed By", `<button class="lk" type="button" data-h="${next.id}">${esc(next.name)}</button>`] : 0])}</div>
   <div class="btns"><button class="btn" type="button" data-edit="${id}">Edit</button>${on ? `<button class="btn" type="button" data-pause="${id}">Pause</button>` : `<button class="btn p" type="button" data-activate="${id}">Activate</button>`}</div>`;
 };
 const panelHtml = () => {
@@ -343,12 +343,13 @@ const calendarSheet = first => {
 };
 const othersSheet = keep => {
   open = { type: "others" };
-  const list = othersOn(day), soon = list.filter(h => dueSoon(h, day)).sort((a, b) => daysLeft(a, day) - daysLeft(b, day)), all = list.filter(h => !soon.includes(h)), ed = editable();
+  const list = othersOn(day), ed = editable();
   const row = h => { const at = isOkr(h) ? (done(day, h.id) ? day : null) : donePeriod(h, day), n = daysLeft(h, day), left = n < 0 ? "Overdue" : n ? `${n} ${n === 1 ? "day" : "days"} left` : "Last day", st = status(h, day);
     const sub = isOkr(h) ? `${percentOn(h, day)}%${dueSoon(h, day) ? ", " + left.toLowerCase() : ""}${at ? ", worked on" : ""}` : at ? `Done ${at === day ? "on this day" : short(at)}` : left;
-    return `<li><button type="button" class="mk" data-t="${h.id}" aria-pressed="${!!at}" ${ed ? "" : `aria-disabled="true"`} aria-label="${isOkr(h) ? "Worked on" : "Done"}: ${esc(h.name)}">${shape(h, st, isOkr(h) ? st === "full" : !!at, !!at)}</button><button type="button" class="kid" data-h="${h.id}"><span>${esc(h.name)}</span><span class="sub">${sub}</span></button></li>`; };
-  const part = (title, list) => list.length ? `<h3>${title}</h3><ul class="ml">${list.map(row).join("")}</ul>` : "";
-  show(`<div class="shd"><h2>Projects</h2>${X_BTN}</div><div class="oth">${part("Due Soon", soon)}${ORDER.map(c => part(CADENCE[c][0], all.filter(h => !isOkr(h) && cadence(h) === c))).join("")}${part("Milestones", all.filter(isOkr))}</div>`, keep);
+    return `<li><button type="button" class="mk" data-t="${h.id}" aria-pressed="${!!at}" ${ed ? "" : `aria-disabled="true"`} aria-label="${isOkr(h) ? "Worked on" : "Done"}: ${esc(h.name)}">${shape(h, st, isOkr(h) ? st === "full" : !!at, !!at)}</button><button type="button" class="kid" data-h="${h.id}"><span>${esc(h.name)}</span><span class="sub${dueSoon(h, day) ? " due" : ""}">${sub}</span></button></li>`; };
+  /* same order as the tree */
+  const part = g => { const hs = branches(list.filter(h => h.groupId === g.id)).flatMap(b => b.hs); return hs.length ? `<h3>${esc(g.name)}</h3><ul class="ml">${hs.map(row).join("")}</ul>` : ""; };
+  show(`<div class="shd"><h2>Projects</h2>${X_BTN}</div><div class="oth">${groups(true).map(part).join("")}</div>`, keep);
 };
 const formSheet = (kind, id, activate) => {
   const isH = kind === "habit", x = id ? (isH ? S.habits : S.groups).find(o => o.id === id) : null;

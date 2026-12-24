@@ -287,7 +287,7 @@ def test_top_card(new_app, server):
     today = height()
     assert app.earned() == ["0 of 1 1 more open", "$0 of $1.79 Day", "$5.38 of $50 December"]
     app.click("[data-a=others]", "#sheet [data-t=w1]", "#sheet [data-t=o1]", "[data-a=close]")
-    assert app.earned()[0] == "0 of 1 2 projects More"
+    assert app.earned()[0] == "0 of 1 2 projects"
     assert app.stored()["log"]["2026-12-23"] == ["w1", "o1"]
     for step in ["[data-go='-1']", "[data-a=unlock]", "[data-a=lock]", "[data-a=today]"]:
         app.click(step)
@@ -396,6 +396,46 @@ def test_reorder(new_app, server):
     assert app.names() == ["Read", "Walk"] and app.total() == total
     assert app.page.locator(".gn").all_inner_texts()[1:] == ["Mind", "Health"]
     assert sorted(h["order"] for h in app.stored()["habits"]) == [0, 1, 2]
+
+
+def test_past_day_shows_progress_as_of_that_day(new_app, server):
+    app = new_app(json.dumps(plan([], kind="okr")), now="2026-12-23T12:00:00")
+    value = lambda: app.page.locator("[data-h=h1] .v").inner_text()
+
+    def report(pct, note):
+        app.click("[data-h=h1]")
+        app.page.fill("[name=pct]", pct)
+        app.page.fill("[name=note]", note)
+        app.click("#report [type=submit]", "[data-a=close]")
+
+    app.click("[data-go='-1']", "[data-a=unlock]")
+    report("30", "First draft")
+    app.click("[data-a=today]")
+    assert value() == "30%"  # carries forward until the next report
+    report("55", "Second draft")
+    assert value() == "55%"
+    app.click("[data-go='-1']")
+    assert value() == "30%"
+    app.click("[data-h=h1]")
+    assert app.page.locator("[name=pct]").input_value() == "30"
+    assert app.page.locator(".log p").all_inner_texts() == ["First draft"]  # nothing from later days
+    app.click("[data-a=close]", "[data-go='-1']")
+    assert value() == "0%"
+
+
+def test_projects_follow_the_tree(new_app, server):
+    state = plan([])
+    base = {**state["habits"][0], "spans": [{"from": "2026-12-01"}]}
+    state["groups"].append({**state["groups"][0], "id": "g2", "name": "Second", "order": 1})
+    first = state["groups"][0]["id"]
+    items = [("a", "g2", {"cadence": "weekly"}), ("b", first, {"kind": "okr", "due": "2026-12-24"}), ("c", first, {"cadence": "monthly"}), ("d", first, {"cadence": "weekly"})]
+    state["habits"] += [{**base, "id": i, "name": i, "groupId": g, "order": n + 1, **more} for n, (i, g, more) in enumerate(items)]
+    app = new_app(json.dumps(state), now="2026-12-23T12:00:00")
+    ids = lambda box: app.page.evaluate("s => [...document.querySelectorAll(s + ' .mk[data-t]')].map(b => b.dataset.t).filter(t => t !== 'h1')", box)
+    app.click("[data-t=d]")
+    assert app.page.locator("[data-a=others]").inner_text() == "1 project · 1 due soon"
+    app.click("[data-a=others]")
+    assert ids("#sheet") == ids(".tree") == ["d", "c", "b", "a"]
 
 
 def test_tree_groups_by_cadence(new_app, server):
