@@ -1,5 +1,6 @@
 """Browser checks for Habit Tree. Run from anywhere: python tests/test_app.py [part of a test name ...]"""
 import json
+import re
 import sys
 import threading
 from datetime import date, timedelta
@@ -463,6 +464,60 @@ def test_wide_screen_uses_a_side_panel(new_app, server):
     assert app.page.locator("#sheet").is_hidden()
 
 
+def test_version_numbers_match(new_app, server):
+    version = re.search(r'habit-tree-v(\d+)', (ROOT / "sw.js").read_text(encoding="utf-8")).group(1)
+    for name in ["sw.js", "index.html"]:
+        found = re.findall(r'app\.(?:css|js)\?v=(\d+)', (ROOT / name).read_text(encoding="utf-8"))
+        assert found == [version] * 2, (name, found)
+
+
+def test_update_reaches_an_open_app(new_app, server):
+    """Serves the app as two versions in turn, with GitHub Pages' caching."""
+    release = {"n": 1}
+
+    class Site(Handler):
+        def do_GET(self):
+            path = ROOT / (self.path.split("?")[0].strip("/") or "index.html")
+            if not path.is_file() or path.name == "starter.json":
+                return self.send_error(404)
+            body = path.read_bytes()
+            if path.suffix in {".js", ".html"}:
+                text = re.sub(r"habit-tree-v\d+", f"habit-tree-v{release['n']}", re.sub(r"\?v=\d+", f"?v={release['n']}", body.decode()))
+                body = ((f"window.release = {release['n']};" if path.name == "app.js" else "") + text.replace('location.protocol === "https:"', "true")).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", self.guess_type(str(path)))
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "max-age=600")
+            self.end_headers()
+            self.wfile.write(body)
+
+    site = ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    url = f"http://localhost:{site.server_port}/"
+    resume = "document.dispatchEvent(new Event('visibilitychange'))"
+    page = new_app(json.dumps(sample_state()), url=url).page
+    page.wait_for_function("navigator.serviceWorker.controller")
+    assert page.evaluate("release") == 1
+
+    release["n"] = 2
+    page.reload()
+    assert page.evaluate("release") == 2  # one reload is enough
+    page.wait_for_timeout(500)
+
+    release["n"] = 3
+    page.click("[data-h=h1]")
+    page.fill("[name=note]", "Half typed")
+    page.evaluate(resume)
+    page.wait_for_timeout(1000)
+    assert page.locator("[name=note]").input_value() == "Half typed"  # waits for the note
+    page.click("#report [type=submit]")
+    page.click("[data-a=close]")
+    page.evaluate(resume)
+    page.wait_for_function("window.release === 3")
+    assert json.loads(page.evaluate("k => localStorage.getItem(k)", KEY))["reports"]
+    site.shutdown()
+
+
 def test_service_worker(new_app, server):
     """Must run last: it stops the server."""
     app = new_app(json.dumps(sample_state()))
@@ -491,7 +546,7 @@ def main():
         for name, test in [(n, f) for n, f in globals().items() if n.startswith("test_") and (len(sys.argv) < 2 or any(a in n for a in sys.argv[1:]))]:
             apps = []
 
-            def new_app(raw=None, **options):
+            def new_app(raw=None, url=url, **options):
                 apps.append(App(browser, url, raw, **options))
                 return apps[-1]
 

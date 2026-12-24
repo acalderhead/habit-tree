@@ -1,7 +1,7 @@
-/* Offline cache for the app shell. Bump VERSION after changing any file so phones pick up the update. */
-const VERSION = "habit-tree-v6";
-const FILES = ["./", "index.html", "app.css", "app.js", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-192.png", "icon-512.png"];
-self.addEventListener("install", e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES))); self.skipWaiting(); });
+/* Offline cache for the app shell. After changing any file, bump VERSION here and the matching ?v= numbers in index.html, so phones pick up the update. */
+const VERSION = "habit-tree-v7";
+const FILES = ["./", "index.html", "app.css?v=7", "app.js?v=7", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-192.png", "icon-512.png"];
+self.addEventListener("install", e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" }))))); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("habit-tree-") && k !== VERSION).map(k => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;

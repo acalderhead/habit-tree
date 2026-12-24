@@ -16,7 +16,7 @@ Personal, mobile-first habit tracker. Static PWA on GitHub Pages: no build step,
 - Archive, never delete. A completed habit counts on its day even after it or its group is archived, so day totals and the all-time total agree.
 - Build day keys with `dkey()`, never `toISOString()`. Keys are local dates; UTC moves evening check-offs to the next day.
 - Past days are locked until the user unlocks that one day. Changing day locks it again.
-- Bump `VERSION` in `sw.js` when any app file changes. Add new app files to `FILES`, or they are missing offline.
+- When any app file changes, bump `VERSION` in `sw.js` and the matching `?v=` numbers in `sw.js` and `index.html`. Without them, a phone can load the new page with the old code. Add new app files to `FILES`, or they are missing offline.
 - Touch only caches that start with `habit-tree-`. Other projects on the same `github.io` address share the origin.
 - Escape user text with `esc()`. The UI is built from HTML strings.
 

@@ -577,5 +577,12 @@ render();
 wide.addEventListener("change", () => { close(); render(); });
 /* an optional starter.json beside the app fills an empty first run; it holds personal data, so it is not in the repository */
 if (fresh || S.sample) fetch("starter.json").then(r => r.ok ? r.json() : null).then(x => { if (!x || !valid(x)) return; if (fresh) { S = x; save(); } else starter = x; render(); }).catch(() => {});
-if ("serviceWorker" in navigator && location.protocol === "https:" && !location.hostname.endsWith("claude.ai")) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol === "https:" && !location.hostname.endsWith("claude.ai")) {
+  /* an installed app can stay open for days, so look for an update on each return and reload once it is ready, but never while something is open or half typed */
+  const sw = navigator.serviceWorker; let had = !!sw.controller, ready = false, reg;
+  const swap = () => { if (ready && !draft && sheet.hidden && !dialog.open) location.reload(); };
+  sw.addEventListener("controllerchange", () => { ready = had; had = true; swap(); });
+  document.addEventListener("visibilitychange", () => { swap(); if (!document.hidden && reg) reg.update().catch(() => {}); });
+  sw.register("sw.js").then(r => { reg = r; }).catch(() => {});
+}
 })();

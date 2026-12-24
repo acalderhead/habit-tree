@@ -24,7 +24,7 @@ A small habit tracker that runs as a web app on a phone. Habits sit in a tree of
 ## Update the app
 
 1. Change the files.
-2. Change `VERSION` in `sw.js`, so phones drop the old cached copy.
+2. Change `VERSION` in `sw.js` and the matching `?v=` numbers in `sw.js` and `index.html`, so phones drop the old cached copy.
 3. Push. The phone loads the new version the next time it opens the app online.
 
 ## Data
