@@ -71,6 +71,11 @@ The service worker registers on https only. Local runs do not use it unless a te
 
 ## Design rules
 
+- Page order: progress card, Today, Activity, Earned, tree. The page is one scroll, with no separate views.
+- Today lists the daily habits, then anything due soon, both in the tree's order. An item finished that day stays listed.
+- The icons along the top are Manage, light or dark, Backup, and Settings, in that order. Adding an item is inside Manage.
+- The theme and the chart choice are saved in `habitTree.theme` and `habitTree.chart`, never in a backup. Without a theme, the app follows the device.
+- `pick()` draws every row of choices: the tree's filter, the chart, and the theme. The tree opens on All.
 - The top card keeps the same height on every day. Add no row that depends on the day.
 - The card has five bars: daily habits done today, money today, longer cadences kept this month, projects (OKRs) finished, and money this month.
 - A week, 2 weeks, or month counts once, toward the month that holds most of its days (`home()`), and stays open until it ends. Money follows the same rule.

@@ -68,6 +68,13 @@ const ask = (text, label, yes) => {
   dialog.innerHTML = `<p>${esc(text)}</p><div class="btns">${yes ? `<button class="btn" type="button" data-a="no">Cancel</button>` : ""}<button class="btn p" type="button" data-a="yes">${esc(label || "OK")}</button></div>`;
   if (!dialog.open) dialog.showModal();
 };
+/* how this device shows the app. Kept apart from the habits, so a backup never carries it. index.html applies the theme before the first paint. */
+const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(`habitTree.${k}`); if (v) localStorage.setItem(`habitTree.${k}`, v); else localStorage.removeItem(`habitTree.${k}`); } catch (e) {} };
+const root = document.documentElement, bars = [...document.querySelectorAll("meta[name=theme-color]")], barColors = bars.map(m => m.content);
+const paintBars = () => bars.forEach((m, i) => { m.content = root.dataset.theme && pref("theme") ? barColors[+(root.dataset.theme === "dark")] : barColors[i]; });
+const setTheme = v => { pref("theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; paintBars(); };
+paintBars();
+let chart = pref("chart") === "sum" ? "sum" : "week";
 const fresh = localStorage.getItem(KEY) === null;
 let S = load();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { ask("This change could not be saved. Export a backup from Settings."); } };
@@ -75,7 +82,7 @@ save();
 
 /* ---------- view state (not saved) ---------- */
 let day = today(), unlocked = null, open = null, lastToday = today();
-let sel = { type: "root" }, showInactive = true, reordering = false, draft = null, starter = null;
+let sel = { type: "root" }, filter = "all", reordering = false, draft = null, starter = null;
 
 /* ---------- queries ---------- */
 const groups = (all) => S.groups.filter(g => all || !g.archived).sort((a, b) => a.order - b.order);
@@ -198,6 +205,8 @@ const streak = (id, k = today()) => { let n = 0; if (!(id ? done(k, id) : (S.log
 const editable = () => day === today() || unlocked === day;
 
 /* ---------- pieces ---------- */
+/* a row of choices with one chosen */
+const pick = (name, label, options, value) => `<div class="pick" role="group" aria-label="${label}">${options.map(([v, text]) => `<button type="button" data-pick="${name}" data-v="${v}" aria-pressed="${v === value}">${text}</button>`).join("")}</div>`;
 const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>';
 const LEFT = '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>', RIGHT = '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
 const PENCIL = '<svg viewBox="0 0 24 24"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M18.4 2.9a2 2 0 0 1 2.8 2.8L12.5 14.4 9 15l.6-3.5z"/></svg>';
@@ -214,9 +223,12 @@ const heat = (id, sel) => {
   }
   return `<div class="hm">${h}</div><div class="hmk"><span>${fmt(start, { month: "short", day: "numeric" })}</span><span>Today</span></div>`;
 };
+const CHARTS = [["week", "By Week"], ["sum", "Cumulative"]];
 const weeks = () => {
   const t = today(), end = add(t, 6 - parse(t).getDay()), W = [];
   for (let w = 11; w >= 0; w--) { let s = 0; for (let i = 0; i < 7; i++) { const k = add(end, -w * 7 - i); if (k <= t) s += dayStats(k).got; } W.push(s); }
+  /* the running total starts from what was earned before these weeks */
+  if (chart === "sum") { let n = earned() - W.reduce((a, b) => a + b, 0); W.forEach((v, i) => { W[i] = n += v; }); }
   const mx = Math.max(...W, 1);
   return `<div class="wk">${W.map(v => `<i class="${v ? "" : "z"}" style="height:${v / mx * 100}%" title="${money(v)}"></i>`).join("")}</div><div class="hmk"><span>12 weeks ago</span><span>This week</span></div>`;
 };
@@ -234,11 +246,20 @@ const branches = list => {
   return [...["daily", ...ORDER].map(c => [CADENCE[c][0], on.filter(h => !isOkr(h) && cadence(h) === c)]), ["Milestones", on.filter(isOkr)]].map(([name, hs]) => ({ name, hs, sub: count(hs) }))
     .concat({ name: "Inactive", hs: list.filter(h => !live(h)), sub: "" }).filter(b => b.hs.length);
 };
+/* what the tree shows; the last two also hide groups with nothing to show */
+const FILTERS = {
+  all: ["All", () => true],
+  active: ["Active", h => activeOn(h, day) || done(day, h.id)],
+  soon: ["Due Soon", h => activeOn(h, day) && nearDue(h, day), "Nothing is due soon."],
+  late: ["Off Track", h => status(h, day) === "late", "Nothing is off track."]
+};
 const treeHtml = () => {
+  const [, keep, none] = FILTERS[filter];
   const w = wide.matches, X = w ? [18, 120, 270, 370] : [16, 40, 64, 94], R = 9, all = shownOn(day), ed = editable();
-  const parts = groups(true).map(g => { const hs = all.filter(h => h.groupId === g.id); return { g, hs, list: hs.filter(h => showInactive || activeOn(h, day) || done(day, h.id)) }; })
-    .filter(p => p.hs.length || !p.g.archived);
-  if (!parts.length) return `<div class="empty"><p>No habits yet. What you add stays on this device.</p><div class="btns"><button class="btn" type="button" data-a="settings">Import Backup</button><button class="btn p" type="button" data-a="newhabit">Add Habit</button></div></div>`;
+  const parts = groups(true).map(g => { const hs = all.filter(h => h.groupId === g.id); return { g, hs, list: hs.filter(keep) }; })
+    .filter(p => none ? p.list.length : p.hs.length || !p.g.archived);
+  if (!parts.length && none && S.groups.length) return `<div class="empty"><p>${none}</p></div>`;
+  if (!parts.length) return `<div class="empty"><p>No habits yet. What you add stays on this device.</p><div class="btns"><button class="btn" type="button" data-a="backup">Import Backup</button><button class="btn p" type="button" data-a="newhabit">Add Habit</button></div></div>`;
   /* wide: a parent sits on its first child's row with its label above. narrow: a parent has its own row, children below. */
   let y = w ? 8 : 48, edges = "", nodes = "";
   const rootY = () => w ? parts[0].y : 24;
@@ -294,15 +315,28 @@ const meter = (key, big, rest, share, side, pace, bar) => `<div class="mt${share
 /* whole days left after k: to the end of the week or month, or to an OKR's due date */
 const daysLeft = (h, k) => { if (isOkr(h)) return h.due ? dayNumber(h.due) - dayNumber(k) : Infinity; let n = 0; for (let d = add(k, 1); period(h, d) === period(h, k); d = add(d, 1)) n++; return n; };
 const SOON = { weekly: 2, biweekly: 3, monthly: 5 };
-const dueSoon = (h, k) => isOkr(h) ? !complete(h, k) && daysLeft(h, k) <= 7 : !donePeriod(h, k) && daysLeft(h, k) <= SOON[cadence(h)];
+const closeTo = (h, k) => daysLeft(h, k) <= (isOkr(h) ? 7 : SOON[cadence(h)]);
+const dueSoon = (h, k) => closeTo(h, k) && !(isOkr(h) ? complete(h, k) : donePeriod(h, k));
+/* the same, but an item finished on day k stays in view, so a check can be undone */
+const nearDue = (h, k) => { if (!closeTo(h, k)) return false; if (isOkr(h)) return !complete(h, add(k, -1)); const at = donePeriod(h, k); return !at || at === k; };
+const todayHtml = () => {
+  const on = habitsOn(day), byTree = hs => groups(true).flatMap(g => branches(hs.filter(h => h.groupId === g.id)).flatMap(b => b.hs));
+  if (!on.length) return "";
+  const list = [...byTree(on.filter(isDaily)), ...byTree(on.filter(h => !isDaily(h) && nearDue(h, day)))];
+  return `<section class="card oth" id="today"><h2>${day === today() ? "Today" : fmt(day, { weekday: "long" })}</h2>${list.length ? `<ul class="ml">${list.map(itemRow).join("")}</ul>` : `<p class="tip">Nothing due.</p>`}</section>`;
+};
 const othersOn = k => habitsOn(k).filter(h => !isDaily(h)).sort((a, b) => isOkr(a) - isOkr(b) || ORDER.indexOf(cadence(a)) - ORDER.indexOf(cadence(b)));
+/* one item with its check mark, in the Today list and the month and projects lists */
+const itemRow = h => {
+  const ed = editable(); const at = isOkr(h) ? (done(day, h.id) ? day : null) : donePeriod(h, day), n = daysLeft(h, day), left = n < 0 ? "Overdue" : n ? `${n} ${n === 1 ? "day" : "days"} left` : "Last day", st = status(h, day);
+    const sub = isOkr(h) ? [complete(h, day) ? "Complete" : taskText(h), dueSoon(h, day) ? left : "", at && !complete(h, day) ? "Worked on" : ""].filter(Boolean).map((x, i) => i ? x.toLowerCase() : x).join(", ") : isDaily(h) ? "" : at ? `Done ${at === day ? "on this day" : short(at)}` : left;
+    return `<li><button type="button" class="mk" data-t="${h.id}" aria-pressed="${!!at}" ${ed ? "" : `aria-disabled="true"`} aria-label="${isOkr(h) ? "Worked on" : "Done"}: ${esc(h.name)}">${shape(h, st, isOkr(h) ? st === "full" : !!at, !!at)}</button><button type="button" class="kid" data-h="${h.id}"><span>${esc(h.name)}</span><span class="sub${dueSoon(h, day) ? " due" : ""}">${sub}</span></button></li>`; };
 const render = () => {
   const s = dayStats(day), m = monthStats(day), ed = editable(), past = day !== today(), month = fmt(day, { month: "long" });
   /* the same rows show on every day, so the card never changes height */
   const kept = keptStats(day), proj = projectStats(day), ever = h => !h.spans || h.spans.length, repeats = S.habits.some(h => !isOkr(h) && !isDaily(h) && ever(h)), projects = S.habits.some(h => isOkr(h) && ever(h));
   const paid = S.habits.some(h => h.bonus || h.value), others = othersOn(day), waiting = others.filter(h => !isOkr(h) && !donePeriod(h, day)).length, soon = okr => others.filter(h => isOkr(h) === okr && dueSoon(h, day)).length;
   const link = (label, action, note) => `<button class="lk" type="button" data-a="${action}">${label}${note ? ` · ${note}` : ""}${RIGHT}</button>`;
-  const off = shownOn(day).some(h => !activeOn(h, day));
   app.innerHTML = `<div class="col">
   ${starter ? `<section class="card"><p class="tip">${esc(starter.title || "Your plan")} is ready to replace the sample.</p><div class="btns"><button class="btn p" type="button" data-a="starter">Load ${esc(starter.title || "Plan")}</button></div></section>` : ""}
   <section class="card top-card">
@@ -317,9 +351,10 @@ const render = () => {
     ${projects ? meter("projects", proj.n, `of ${proj.of}`, proj.of ? proj.n / proj.of : 0, link("Projects", "projects", soon(true) ? `${soon(true)} due soon` : ""), 0, segments(proj.n, proj.of)) : ""}
     ${paid ? meter("month", money(m.got), `of ${money(m.pool)}`, m.pool ? m.got / m.pool : 0, `<span>${month}</span>`, m.pool ? m.pace / m.pool : 0) : ""}
   </section>
-  <section class="card tc">${off || !showInactive ? `<div class="tb"><button class="lk" type="button" data-a="inactive" aria-pressed="${!showInactive}">${showInactive ? "Hide Inactive" : "Show Inactive"}</button></div>` : ""}${treeHtml()}${S.groups.length ? KEY_HTML : ""}</section>
-  <section class="card"><div class="sh"><h2>Activity</h2><span>${streak()} day streak</span></div>${heat(null, true)}</section>
-  <section class="card"><div class="sh"><h2>Earned by Week</h2><span class="total">${money(earned())} total</span></div>${weeks()}</section></div>
+  ${todayHtml()}
+  ${S.groups.length ? `<section class="card"><div class="sh"><h2>Activity</h2><span>${streak()} day streak</span></div>${heat(null, true)}</section>
+  <section class="card"><div class="sh"><h2>Earned</h2><span class="total">${money(earned())} total</span></div>${pick("chart", "Chart", CHARTS, chart)}${weeks()}</section>` : ""}
+  <section class="card tc">${S.groups.length ? pick("filter", "Show", Object.entries(FILTERS).map(([k, f]) => [k, f[0]]), filter) : ""}${treeHtml()}${S.groups.length ? KEY_HTML : ""}</section></div>
   ${wide.matches ? `<aside class="card" id="panel">${panelHtml()}</aside>` : ""}`;
 };
 
@@ -406,12 +441,9 @@ const calendarSheet = first => {
 };
 const othersSheet = (okr, keep) => {
   open = { type: "others", okr };
-  const list = othersOn(day).filter(h => isOkr(h) === okr), ed = editable();
-  const row = h => { const at = isOkr(h) ? (done(day, h.id) ? day : null) : donePeriod(h, day), n = daysLeft(h, day), left = n < 0 ? "Overdue" : n ? `${n} ${n === 1 ? "day" : "days"} left` : "Last day", st = status(h, day);
-    const sub = isOkr(h) ? [complete(h, day) ? "Complete" : taskText(h), dueSoon(h, day) ? left : "", at && !complete(h, day) ? "Worked on" : ""].filter(Boolean).map((x, i) => i ? x.toLowerCase() : x).join(", ") : at ? `Done ${at === day ? "on this day" : short(at)}` : left;
-    return `<li><button type="button" class="mk" data-t="${h.id}" aria-pressed="${!!at}" ${ed ? "" : `aria-disabled="true"`} aria-label="${isOkr(h) ? "Worked on" : "Done"}: ${esc(h.name)}">${shape(h, st, isOkr(h) ? st === "full" : !!at, !!at)}</button><button type="button" class="kid" data-h="${h.id}"><span>${esc(h.name)}</span><span class="sub${dueSoon(h, day) ? " due" : ""}">${sub}</span></button></li>`; };
+  const list = othersOn(day).filter(h => isOkr(h) === okr);
   /* same order as the tree */
-  const part = g => { const hs = branches(list.filter(h => h.groupId === g.id)).flatMap(b => b.hs); return hs.length ? `<h3>${esc(g.name)}</h3><ul class="ml">${hs.map(row).join("")}</ul>` : ""; };
+  const part = g => { const hs = branches(list.filter(h => h.groupId === g.id)).flatMap(b => b.hs); return hs.length ? `<h3>${esc(g.name)}</h3><ul class="ml">${hs.map(itemRow).join("")}</ul>` : ""; };
   show(`<div class="shd"><h2>${okr ? "Projects" : fmt(day, { month: "long" })}</h2>${X_BTN}</div><div class="oth">${groups(true).map(part).join("")}</div>`, keep);
 };
 const formSheet = (kind, id, activate) => {
@@ -448,13 +480,18 @@ const manageSheet = keep => {
   ${reordering ? "" : `<div class="btns"><button class="btn" type="button" data-a="newgroup">Add Group</button><button class="btn p" type="button" data-a="newhabit">Add Habit</button></div>
   ${arch.length || gs.length > live.length ? `<div class="sec"><h2>Archived</h2><ul class="ml">${gs.filter(g => g.archived).map(g => `<li class="ar"><span>${esc(g.name)} <span class="sub">group</span></span><button class="lk" type="button" data-unarch="${g.id}" data-kind="group">Restore</button></li>`).join("")}${arch.map(h => `<li class="ar"><span>${esc(h.name)}</span><button class="lk" type="button" data-unarch="${h.id}" data-kind="habit">Restore</button></li>`).join("")}</ul></div>` : ""}`}`, keep);
 };
-const settingsSheet = () => {
-  open = { type: "settings" };
-  show(`<div class="shd"><h2>Settings</h2><button class="ib" type="button" data-a="close" aria-label="Close">✕</button></div>
-  <p style="margin:0;color:var(--mute);font-size:13px">Your data is stored only on this device. Send yourself a backup now and then.</p>
+const backupSheet = () => {
+  open = { type: "backup" };
+  show(`<div class="shd"><h2>Backup</h2>${X_BTN}</div>
+  <p class="tip">Your data is stored only on this device. Send yourself a backup now and then.</p>
   ${canShare() ? `<div class="btns"><button class="btn p" type="button" data-a="share">Share Backup</button></div>` : ""}
   <div class="btns"><button class="btn" type="button" data-a="export">${framed ? "Copy Backup" : "Export Backup"}</button><button class="btn" type="button" data-a="import">Import Backup</button></div>
-  <input type="file" id="imp" accept=".json,.txt,application/json,text/plain" hidden>
+  <input type="file" id="imp" accept=".json,.txt,application/json,text/plain" hidden>`);
+};
+const settingsSheet = () => {
+  open = { type: "settings" };
+  show(`<div class="shd"><h2>Settings</h2>${X_BTN}</div>
+  <h3>Appearance</h3>${pick("theme", "Appearance", [["", "Auto"], ["light", "Light"], ["dark", "Dark"]], pref("theme") || "")}
   ${localStorage.getItem(BAD) ? `<div class="sec"><p style="margin:0 0 var(--s2)">Some saved data could not be read. It was set aside, not erased.</p><div class="btns" style="margin-top:0"><button class="btn" type="button" data-a="getbad">Download Unreadable Data</button></div></div>` : ""}
   <div class="sec">${S.sample ? `<p style="margin:0 0 var(--s2)">The app started with sample habits and history.</p><div class="btns" style="margin-top:0"><button class="btn w" type="button" data-a="clearsample">Clear Sample Data</button></div>` : `<div class="btns" style="margin-top:0"><button class="btn w" type="button" data-a="reset">Erase All Data</button></div>`}</div>`);
 };
@@ -555,6 +592,10 @@ document.addEventListener("click", e => {
   const d = b.dataset;
   toastBox.hidden = true;
   const at = b.getBoundingClientRect(); tapAt = [at.left + at.width / 2, at.top + at.height / 2];
+  if (d.pick === "theme") { setTheme(d.v); return settingsSheet(); }
+  if (d.pick === "chart") { chart = d.v; pref("chart", chart); return render(); }
+  /* the page keeps its height, so a shorter tree does not pull the buttons away */
+  if (d.pick === "filter") { filter = d.v; app.style.minHeight = filter === "all" ? "" : `${app.offsetHeight}px`; return render(); }
   if (d.month) { const f = parse(open.first); f.setMonth(f.getMonth() + +d.month); return calendarSheet(dkey(f)); }
   if (d.t) return toggle(d.t);
   if (d.check) return toggle(d.check, true);
@@ -585,7 +626,8 @@ document.addEventListener("click", e => {
     case "projects": return othersSheet(true);
     case "newhabit": return formSheet("habit");
     case "newgroup": return formSheet("group");
-    case "inactive": showInactive = !showInactive; return render();
+    case "backup": return backupSheet();
+    case "theme": return setTheme((root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark" ? "light" : "dark");
     case "unlock": unlocked = day; return refresh();
     case "lock": unlocked = null; return refresh();
     case "today": day = today(); unlocked = null; return render();

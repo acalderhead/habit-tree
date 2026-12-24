@@ -83,7 +83,7 @@ class App:
         self.click("[type=submit]", "[data-a=close]")
 
     def import_file(self, content):
-        self.click("[data-a=settings]")
+        self.click("[data-a=backup]")
         self.page.set_input_files("#imp", files=[{"name": "b.json", "mimeType": "application/json", "buffer": content}])
         self.page.wait_for_timeout(300)
 
@@ -109,7 +109,7 @@ def test_value_change_keeps_past(new_app, server):
 def test_past_day_is_locked(new_app, server):
     app = new_app(json.dumps(sample_state()))
     app.click("[data-go='-1']")
-    assert app.page.locator("[data-t=h1]").is_disabled()
+    assert app.page.locator(".tree [data-t=h1]").is_disabled()
     app.click("[data-a=unlock]", "[data-t=h1]")
     assert app.stored()["log"][day(-1)] == ["h2"]
 
@@ -140,7 +140,7 @@ def test_bad_import_changes_nothing(new_app, server):
 
 def test_backup_round_trip(new_app, server):
     source = new_app(json.dumps(sample_state()))
-    source.click("[data-a=settings]")
+    source.click("[data-a=backup]")
     target = new_app()
     target.import_file(source.download("[data-a=export]"))
     target.click("[data-a=yes]")
@@ -153,7 +153,7 @@ def test_share_backup(new_app, server):
         navigator.canShare = d => d.files.length === 1;
         navigator.share = async d => { window.shared = [d.files[0].name, await d.files[0].text()]; if (window.fail) throw new DOMException("", window.fail); };
     }""")
-    app.click("[data-a=settings]", "[data-a=share]")
+    app.click("[data-a=backup]", "[data-a=share]")
     app.page.wait_for_function("window.shared")
     name, text = app.page.evaluate("window.shared")
     assert name == f"habits-{day(0)}.txt"
@@ -173,7 +173,7 @@ def test_share_backup(new_app, server):
 def test_share_is_hidden_when_unsupported(new_app, server):
     app = new_app(json.dumps(sample_state()))
     app.page.evaluate("navigator.canShare = undefined")
-    app.click("[data-a=settings]")
+    app.click("[data-a=backup]")
     assert app.page.locator("[data-a=share]").count() == 0 and app.page.locator("[data-a=export]").count() == 1
 
 
@@ -244,7 +244,7 @@ def test_bonus_change_keeps_past_months(new_app, server):
 
 def test_status(new_app, server):
     def label(state, now="2026-12-20T12:00:00"):
-        return new_app(json.dumps(state), now=now).page.locator(".mk").first.get_attribute("aria-label").split(", ")[-1]
+        return new_app(json.dumps(state), now=now).page.locator(".tree .mk").first.get_attribute("aria-label").split(", ")[-1]
 
     assert label(plan(december(19))) == "On track"
     assert label(plan(december(14))) == "At risk"
@@ -260,7 +260,7 @@ def test_status(new_app, server):
 
 def test_activate_and_pause(new_app, server):
     app = new_app(json.dumps(plan([], spans=[])), now=MONTH_END)
-    assert app.page.locator("[data-t=h1]").count() == 0
+    assert app.page.locator(".tree [data-t=h1]").count() == 0
     app.click("[data-h=h1]", "[data-activate=h1]", "[type=submit]", "[data-a=close]")
     assert app.stored()["habits"][0]["spans"] == [{"from": "2026-12-31"}]
     app.click("[data-t=h1]", "[data-h=h1]", "[data-pause=h1]")
@@ -310,6 +310,53 @@ def test_old_percent_reports_still_load(new_app, server):
     app.page.fill("[name=note]", "New")
     app.click("#report [type=submit]")
     assert app.stored()["reports"]["2026-12-10"]["h1"] == {"note": "New", "pct": 60}
+
+
+def test_today_list(new_app, server):
+    state = plan([])
+    base = state["habits"][0]
+    state["habits"] += [{**base, "id": "w1", "name": "Movie", "cadence": "weekly"}, {**base, "id": "m1", "name": "Budget", "cadence": "monthly"},
+                        {**base, "id": "o1", "name": "Book", "kind": "okr", "due": "2026-12-26"}, {**base, "id": "x1", "name": "Later", "spans": []}]
+    app = new_app(json.dumps(state), now="2026-12-24T12:00:00")
+    rows = lambda: [" ".join(x.split()) for x in app.page.locator("#today li").all_inner_texts()]
+    name = base["name"]
+    assert rows() == [name, "Movie 2 days left", "Book 2 days left"]
+    app.click("#today [data-t=h1]", "#today [data-t=w1]")
+    assert rows() == [name, "Movie Done on this day", "Book 2 days left"]  # still there, so it can be undone
+    assert app.page.locator(".tree [data-t=w1]").get_attribute("aria-pressed") == "true"
+    assert app.page.locator(".card").last.locator(".tree").count() == 1  # the tree is last
+
+
+def test_filter_theme_and_chart(new_app, server):
+    state = plan([])
+    base = state["habits"][0]
+    state["habits"] += [{**base, "id": "o1", "name": "Book", "kind": "okr", "due": "2026-12-26"}, {**base, "id": "x1", "name": "Later", "spans": []}]
+    app = new_app(json.dumps(state), now="2026-12-24T12:00:00")
+    page = app.page
+    theme = lambda: page.evaluate("[document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor]")
+    app.click("[data-v=soon]")
+    assert app.names() == ["Book"]
+    app.click("[data-v=active]")
+    assert "Later" not in app.names() and len(app.names()) == 2
+    app.click("[data-v=all]")
+    assert "Later" in app.names()
+    app.click("[data-a=theme]")
+    assert theme() == ["dark", "rgb(17, 20, 24)"]
+    app.click("[data-v=sum]")
+    page.reload()
+    assert theme()[0] == "dark" and page.locator("[data-v=sum]").get_attribute("aria-pressed") == "true"
+    assert "theme" not in json.dumps(app.stored())
+    app.click("[data-a=settings]", "#sheet [data-v='']")
+    page.reload()
+    assert theme() == [None, "rgb(246, 247, 249)"]
+
+
+def test_cumulative_chart_ends_at_the_total(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    bars = lambda: [float(x[1:]) for x in app.page.locator(".wk i").evaluate_all("a => a.map(x => x.title)")]
+    weekly = bars()
+    app.click("[data-v=sum]")
+    assert bars()[-1] == sum(weekly) == 8 and bars() == sorted(bars())
 
 
 def test_top_card(new_app, server):
@@ -393,10 +440,10 @@ def test_start_date(new_app, server):
         return app.stored()["habits"][0]
 
     assert move("2027-01-01")["spans"] == [{"from": "2027-01-01"}]
-    assert app.page.locator("[data-t=h1]").count() == 0  # not active until it starts
+    assert app.page.locator(".tree [data-t=h1]").count() == 0  # not active until it starts
     habit = move("2026-10-15")
     assert habit["spans"] == [{"from": "2026-10-15"}] and habit["created"] == "2026-10-15"
-    assert app.page.locator("[data-t=h1]").count() == 1
+    assert app.page.locator(".tree [data-t=h1]").count() == 1
 
 
 def test_calendar(new_app, server):
@@ -477,7 +524,7 @@ def test_sheets_stay_clear_of_the_keyboard(new_app, server):
     app = new_app(json.dumps(sample_state()))
     page, sheet = app.page, app.page.locator("#sheet")
     box = lambda item: page.locator(item).last.bounding_box()
-    for opener in ["[data-a=calendar]", "[data-a=manage]", "[data-a=settings]", "[data-h=h1]"]:
+    for opener in ["[data-a=calendar]", "[data-a=manage]", "[data-a=backup]", "[data-a=settings]", "[data-h=h1]"]:
         app.click(opener)
         page.wait_for_timeout(300)
         assert sheet.bounding_box()["y"] == 0, opener
@@ -498,7 +545,7 @@ def test_sheets_stay_clear_of_the_keyboard(new_app, server):
 def test_locked_day_explains_itself(new_app, server):
     app = new_app(json.dumps(plan(december(3))), now="2026-12-23T12:00:00")
     app.click("[data-go='-1']")
-    app.page.locator("[data-t=h1]").click(force=True)
+    app.page.locator(".tree [data-t=h1]").click(force=True)
     assert "2026-12-22" not in app.stored()["log"]
     app.click("#toast [data-a=unlock]", "[data-t=h1]")
     assert app.stored()["log"]["2026-12-22"] == ["h1"]
@@ -581,7 +628,7 @@ def test_tree_groups_by_cadence(new_app, server):
     assert rows() == ["Daily 0 of 2 done", "Weekly 0 of 1 done", "Milestones 0 of 1 done", "Inactive"]
     app.click("[data-t=h1]", "[data-t=w1]")
     assert rows()[:2] == ["Daily 1 of 2 done", "Weekly 1 of 1 done"]
-    app.click("[data-a=inactive]")
+    app.click("[data-v=active]")
     assert rows()[-1] == "Milestones 0 of 1 done"
 
 
