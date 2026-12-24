@@ -378,6 +378,24 @@ def test_calendar(new_app, server):
     assert app.page.locator("#sheet").is_hidden()
 
 
+def test_daily_bar_is_segmented(new_app, server):
+    def segments(count):
+        state = plan([])
+        base = state["habits"][0]
+        state["habits"] = [{**base, "id": f"h{n}", "order": n} for n in range(count)] + [{**base, "id": "w1", "cadence": "weekly"}]
+        app = new_app(json.dumps(state), now="2026-12-23T12:00:00")
+        return app, lambda: (app.page.locator(".seg i").count(), app.page.locator(".seg .f").count())
+
+    app, now = segments(6)
+    assert now() == (6, 0)
+    app.click("[data-t=h4]", "[data-t=h1]", "[data-t=w1]")  # weekly habits have no segment
+    assert now() == (6, 2)
+    app.page.wait_for_timeout(300)
+    colors = app.page.evaluate("[...document.querySelectorAll('.seg i')].map(x => getComputedStyle(x).backgroundColor)")
+    assert len(set(colors[:2])) == len(set(colors[2:])) == 1 and colors[0] != colors[2], colors
+    assert segments(21)[1]() == (0, 0)
+
+
 def test_calendar_keeps_its_height(new_app, server):
     state = plan([], spans=[{"from": "2026-01-01"}])
     state["habits"][0]["created"] = "2026-01-01"

@@ -251,7 +251,9 @@ let cheer = []; /* bars that just filled, for one render */
 const fullBars = () => { const s = dayStats(day), m = monthStats(day); return [["count", s.n, s.of], ["day", s.got, s.could], ["month", m.got, m.pool]].filter(([, a, b]) => b && a / b >= FULL).map(([k]) => k); };
 /* cropped to the mark itself, so its bottom edge sits on the text's baseline */
 const TICK = '<svg viewBox="3.5 5.5 18 13"><path d="M5 12l5 5L20 7"/></svg>';
-const meter = (key, big, rest, share, side, pace) => `<div class="mt${share >= FULL ? " full" : ""}${cheer.includes(key) ? " win" : ""}"><div class="mh"><b>${big}</b><span>${rest}</span>${share >= FULL ? TICK : ""}<span class="side">${side}</span></div><div class="bar"><i style="width:${Math.min(1, share) * 100}%"></i>${pace ? `<em style="left:${Math.min(1, pace) * 100}%" title="On pace"></em>` : ""}</div></div>`;
+/* one segment per daily habit, filled from the left; past 20 they are too thin to count, so the bar is plain */
+const segments = (n, of) => of > 1 && of <= 20 ? `<div class="bar seg">${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="f"' : ""} style="--i:${i / of}"></i>`).join("")}</div>` : "";
+const meter = (key, big, rest, share, side, pace, bar) => `<div class="mt${share >= FULL ? " full" : ""}${cheer.includes(key) ? " win" : ""}"><div class="mh"><b>${big}</b><span>${rest}</span>${share >= FULL ? TICK : ""}<span class="side">${side}</span></div>${bar || `<div class="bar"><i style="width:${Math.min(1, share) * 100}%"></i>${pace ? `<em style="left:${Math.min(1, pace) * 100}%" title="On pace"></em>` : ""}</div>`}</div>`;
 /* active habits that are not due every day: longer cadences first, then OKRs */
 /* whole days left after k: to the end of the week or month, or to an OKR's due date */
 const daysLeft = (h, k) => { if (isOkr(h)) return h.due ? dayNumber(h.due) - dayNumber(k) : Infinity; let n = 0; for (let d = add(k, 1); period(h, d) === period(h, k); d = add(d, 1)) n++; return n; };
@@ -271,7 +273,7 @@ const render = () => {
       <button type="button" class="d" data-a="calendar" aria-label="Choose a day"><b>${past ? fmt(day, { weekday: "long" }) : "Today"}${DOWN}</b><span>${fmt(day, { month: "long", day: "numeric", year: "numeric" })}</span></button>
       ${past ? `<button type="button" class="ib" data-a="today" aria-label="Back to today" title="Back to today">${TO_TODAY}</button>` : `<span class="ib"></span>`}
       <button type="button" class="ib" data-go="1" aria-label="Next day" ${past ? "" : "disabled"}>${RIGHT}</button></div>
-    ${meter("count", s.n, `of ${s.of}`, s.of ? s.n / s.of : 0, others.length ? `<button class="lk" type="button" data-a="others">${[s.projects ? `${s.projects} ${s.projects === 1 ? "project" : "projects"}` : "", soon ? `${soon} due soon` : waiting ? `${waiting} more open` : ""].filter(Boolean).join(" · ") || "More"}${RIGHT}</button>` : "")}
+    ${meter("count", s.n, `of ${s.of}`, s.of ? s.n / s.of : 0, others.length ? `<button class="lk" type="button" data-a="others">${[s.projects ? `${s.projects} ${s.projects === 1 ? "project" : "projects"}` : "", soon ? `${soon} due soon` : waiting ? `${waiting} more open` : ""].filter(Boolean).join(" · ") || "More"}${RIGHT}</button>` : "", 0, segments(s.n, s.of))}
     ${paid ? meter("day", money(s.got), `of ${money(s.could)}`, s.could ? s.got / s.could : 0, "<span>Day</span>") + meter("month", money(m.got), `of ${money(m.pool)}`, m.pool ? m.got / m.pool : 0, `<span>${month}</span>`, m.pool ? m.pace / m.pool : 0) : ""}
   </section>
   <section class="card tc">${off || !showInactive ? `<div class="tb"><button class="lk" type="button" data-a="inactive" aria-pressed="${!showInactive}">${showInactive ? "Hide Inactive" : "Show Inactive"}</button></div>` : ""}${treeHtml()}${S.groups.length ? KEY_HTML : ""}</section>
