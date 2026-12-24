@@ -46,13 +46,15 @@ def sample_state():
 
 
 class App:
-    def __init__(self, browser, url, raw=None, width=375, now=None):
+    def __init__(self, browser, url, raw=None, width=375, now=None, ticking=None):
         context = browser.new_context(viewport={"width": width, "height": 812}, accept_downloads=True)
         self.page = context.new_page()
         self.errors = []
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         if now:
             self.page.clock.set_fixed_time(now)
+        if ticking:
+            self.page.clock.install(time=ticking)
         if raw is not None:
             self.page.goto(url + "README.md")  # same origin, without starting the app
             self.page.evaluate("([k, r]) => localStorage.setItem(k, r)", [KEY, raw])
@@ -303,6 +305,58 @@ def test_due_soon(new_app, server):
     assert side("2026-12-26", cadence="monthly") == "1 due soon"
     assert side("2026-12-23", kind="okr", due="2026-12-30") == "1 due soon"
     assert side("2026-12-23", kind="okr") == "More"
+
+
+def test_midnight_moves_to_the_new_day(new_app, server):
+    app = new_app(json.dumps(plan(december(3))), ticking="2026-12-23T23:58:00")
+    app.page.clock.run_for(3 * 60 * 1000)
+    assert "December 24, 2026" in app.page.locator(".day .d").inner_text()
+    app.click("[data-t=h1]")
+    assert app.stored()["log"]["2026-12-24"] == ["h1"]
+    app.click("[data-go='-1']")  # a past day stays put
+    app.page.clock.run_for(24 * 60 * 60 * 1000)
+    assert "December 23, 2026" in app.page.locator(".day .d").inner_text()
+
+
+def test_midnight_keeps_an_unsaved_note(new_app, server):
+    app = new_app(json.dumps(plan(december(3))), ticking="2026-12-23T23:58:00")
+    app.click("[data-h=h1]")
+    app.page.fill("[name=note]", "Long walk")
+    app.page.clock.run_for(3 * 60 * 1000)
+    assert app.page.locator("[name=note]").input_value() == "Long walk"
+    app.click("#report [type=submit]")
+    assert app.stored()["reports"] == {"2026-12-23": {"h1": {"note": "Long walk"}}}
+
+
+def test_win(new_app, server):
+    app = new_app(json.dumps(plan(december(26), **bonus(50, pct=90))), now="2026-12-28T12:00:00")
+    toast = app.page.locator("#toast")
+    app.click("[data-t=h1]")
+    assert "Every daily habit done today" in toast.inner_text()
+    assert app.page.locator(".mt.win").count() == 2 and app.page.locator(".mt.full").count() == 2
+    app.click("[data-t=h1]")
+    assert toast.is_hidden() and app.page.locator(".mt.full").count() == 0
+    app = new_app(json.dumps(plan(december(27), **bonus(50, pct=90))), now="2026-12-28T12:00:00")
+    app.click("[data-t=h1]")
+    assert "Full $50 earned for December" in app.page.locator("#toast").inner_text()
+    app.click("[data-a=manage]", "[data-a=close]")
+    assert app.page.locator(".mt.full").count() == 3
+
+
+def test_start_date(new_app, server):
+    app = new_app(json.dumps(plan([], spans=[{"from": "2026-12-01"}])), now="2026-12-23T12:00:00")
+
+    def move(date):
+        app.click("[data-h=h1]", "[data-edit=h1]")
+        app.page.fill("[name=from]", date)
+        app.click("[type=submit]", "[data-a=close]")
+        return app.stored()["habits"][0]
+
+    assert move("2027-01-01")["spans"] == [{"from": "2027-01-01"}]
+    assert app.page.locator("[data-t=h1]").count() == 0  # not active until it starts
+    habit = move("2026-10-15")
+    assert habit["spans"] == [{"from": "2026-10-15"}] and habit["created"] == "2026-10-15"
+    assert app.page.locator("[data-t=h1]").count() == 1
 
 
 def test_calendar(new_app, server):

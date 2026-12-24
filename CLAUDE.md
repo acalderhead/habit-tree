@@ -69,6 +69,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 
 - The top card keeps the same height on every day. Add no row that depends on the day.
 - "X of Y done" counts daily habits only. Longer cadences and OKR work show as extra, and are listed under Not Daily.
+- A full bar shows a check. Filling it plays a short animation, and a message near the tap for the daily count and the month. Reduced motion turns the animation off.
 - "Due soon" means still open with 2 days left in the week, 3 in the 2 weeks, 5 in the month, or 7 before an OKR's due date.
 
 - In the tree, circles are KPIs, diamonds are OKRs, color is status, a filled node is done, and small gray nodes are inactive.
@@ -90,5 +91,4 @@ The service worker registers on https only. Local runs do not use it unless a te
 ## Open items
 
 - Undecided: whether the edit form gets a "Fix Past Days Too" option. A mistyped value cannot be corrected for earlier days today.
-- Known gap: if the app stays in the foreground past midnight, check-offs do nothing until the user changes day or reopens the app.
 - Known gap: a past day with no habits shows empty groups and no explanation.
