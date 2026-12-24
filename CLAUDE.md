@@ -2,6 +2,8 @@
 
 Personal, mobile-first habit tracker. Static PWA on GitHub Pages: no build step, no dependencies, no backend. See [README.md](README.md) for the file list and publishing steps.
 
+[IDEAS.md](IDEAS.md) is the owner's running list. Add new ideas to it when they come up, and build one only when asked.
+
 ## Invariants
 
 - Never overwrite stored data you could not read. `localStorage` is the only copy, so `load()` sets unreadable data aside under `habitTree.v1.unreadable`.
