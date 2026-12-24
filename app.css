@@ -140,6 +140,15 @@ label.f input,label.f select{display:block;width:100%;margin-top:var(--s1);font:
 .confetti{position:fixed;inset:0;width:100%;height:100%;z-index:13;pointer-events:none}
 #toast .lk{color:inherit;min-height:24px}
 @media(max-width:359px){.day .ib{width:32px}}
+/* project tasks */
+.tasks .ml li{border:0}
+.tasks .mk{width:32px;height:44px}
+.tasks .tn{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.25}
+.tasks .ib{font-size:13px}
+#addtask{display:flex;gap:var(--s2);margin:var(--s2) 0 var(--s3)}
+#addtask input{flex:1;min-width:0;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#addtask .btn{flex:none;padding:0 var(--s4)}
+.tasks .chk{margin-bottom:0}
 /* node panel */
 h3{font-size:15px;font-weight:600;margin:0}
 .tip{margin:0 0 var(--s3);color:var(--mute);font-size:13px}

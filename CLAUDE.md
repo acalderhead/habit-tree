@@ -42,12 +42,14 @@ The service worker registers on https only. Local runs do not use it unless a te
 { v: 1, sample: bool, title?, about?,
   groups:   [{ id, name, order, archived, archivedOn?, about?, areas?: [{ name, about? }] }],
   habits:   [{ id, name, groupId, value, order, archived, created, archivedOn?, past?,
-               kind?, cadence?, spans?, bonus?, area?, about?, code?, due?, follows? }],
+               kind?, cadence?, spans?, bonus?, area?, about?, code?, due?, follows?, tasks?, finished? }],
   log:      { "YYYY-MM-DD": [habitId, ...] },
   reports?: { "YYYY-MM-DD": { habitId: { note?, pct? } } } }
 ```
 
-- `kind`: `"okr"` is reported as a percent. Without it, the habit is a KPI that gets checked off.
+- `kind`: `"okr"` is a project, done or not, with an optional list of tasks. Without it, the habit is a KPI that gets checked off.
+- `tasks`: `[{ id, name, from, done?, gone? }]`. Each date is the day a task was added, done, or removed, so past days show the list as it was.
+- `finished`: the day a project was marked complete, or `""` once reopened. Without it, an old `pct` report of 100 means complete. No other use of `pct` in reports remains; keep the stored values.
 - `cadence`: `daily` (the default), `weekly`, `biweekly`, or `monthly`. Weeks start on Sunday. Only the first check-off in a period counts toward a bonus.
 - `spans`: when the habit was active, as `{ from, to? }`. Without it, active since `created`. An empty list means never active.
 - `bonus`: `{ "YYYY-MM": { amount, pct } }` or `{ amount, days }`. `amount` is the most a month can pay. It is reached at `pct` percent of the month, or at `days` times. The rate is `amount` divided by that count.
@@ -65,7 +67,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 
 - Daily: points behind the pace needed for the full amount. Up to 5 is on track, up to 15 is at risk, more is off track. Habits without a bonus use 90% of the month.
 - Weekly and longer: one full period missed in a row is at risk, two or more is off track.
-- OKR: "In progress", or the daily point rule against `due` when it is set. 100% is complete.
+- OKR: "In progress" without a due date. With one, on track until 7 days before it, then at risk, and off track once it passes.
 
 ## Design rules
 
@@ -76,7 +78,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 - A past day shows progress, notes, and totals as of that day. Names, cadence, and due dates are not kept by date, so edits to them change past days too.
 - Sheets come down from the top, because the phone keyboard covers the bottom. They shrink to fit above it.
 - The calendar is always six weeks tall, so its arrows stay put.
-- The count bars have one segment per item, up to 20. Daily ones fill from the left. The others each fill by their own share: periods kept, or percent complete. The money bars stay solid.
+- The count bars have one segment per item, up to 20. Daily ones fill from the left. The others each fill by their own share: periods kept, or tasks done. A project without tasks counts as one. The money bars stay solid.
 - A full bar shows a check. Filling it plays a shine. The daily count adds confetti from the tapped circle, with no message. The month adds confetti and a message. Reduced motion turns the animation off.
 - "Due soon" means still open with 2 days left in the week, 3 in the 2 weeks, 5 in the month, or 7 before an OKR's due date.
 

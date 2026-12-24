@@ -268,15 +268,47 @@ def test_activate_and_pause(new_app, server):
     assert app.stored()["log"] == {"2026-12-31": ["h1"]}
 
 
-def test_report_note_and_percent(new_app, server):
+def test_project_tasks(new_app, server):
     app = new_app(json.dumps(plan([], kind="okr")), now=MONTH_END)
+    page = app.page
+    row = lambda: app.earned()[1]
+    tasks = lambda: app.stored()["habits"][0]["tasks"]
+    assert row() == "0 of 1 Projects"  # without tasks, the project counts as one
     app.click("[data-h=h1]")
-    app.page.fill("[name=pct]", "100")
-    app.page.fill("[name=note]", "<b>Finished</b>")
-    app.click("#report [type=submit]")
-    assert app.stored()["reports"] == {"2026-12-31": {"h1": {"note": "<b>Finished</b>", "pct": 100}}}
-    assert app.page.locator(".log p").inner_text() == "<b>Finished</b>"
+    assert page.locator("[name=pct]").count() == 0
+    for name in ["<b>Outline</b>", "Draft", "Typo"]:
+        page.fill("[name=task]", name)
+        page.keyboard.press("Enter")
+    assert page.evaluate("document.activeElement.name") == "task"  # ready for the next one
+    assert page.locator(".tn").all_inner_texts() == ["<b>Outline</b>", "Draft", "Typo"]
+    page.fill("[name=note]", "Half typed")
+    page.locator("[data-untask]").last.click()
+    app.click("[data-a=yes]")
+    page.locator("[data-task]").first.click()
+    assert page.locator("[name=note]").input_value() == "Half typed"
+    assert row() == "1 of 2 Projects" and page.locator("[data-h=h1] .v").inner_text() == "1 of 2"
+    assert [task.get("done") for task in tasks()] == ["2026-12-31", None]
+    app.click("[data-finish]")
+    assert "1 task is still open" in page.locator("#ask").inner_text()
+    app.click("[data-a=yes]")
+    assert "Complete" in page.locator(".st").inner_text() and row() == "2 of 2 Projects"
+    app.click("[data-finish]")
+    assert row() == "1 of 2 Projects" and app.stored()["habits"][0]["finished"] == ""
+
+
+def test_old_percent_reports_still_load(new_app, server):
+    def state(pct):
+        return json.dumps({**plan([], kind="okr"), "reports": {"2026-12-10": {"h1": {"pct": pct, "note": "Old"}}}})
+
+    app = new_app(state(100), now="2026-12-23T12:00:00")
+    app.click("[data-h=h1]")
     assert "Complete" in app.page.locator(".st").inner_text()
+    app = new_app(state(60), now="2026-12-10T12:00:00")
+    app.click("[data-h=h1]")
+    assert "%" not in app.page.locator("#sheet").inner_text()
+    app.page.fill("[name=note]", "New")
+    app.click("#report [type=submit]")
+    assert app.stored()["reports"]["2026-12-10"]["h1"] == {"note": "New", "pct": 60}
 
 
 def test_top_card(new_app, server):
@@ -489,28 +521,33 @@ def test_reorder(new_app, server):
 
 
 def test_past_day_shows_progress_as_of_that_day(new_app, server):
-    app = new_app(json.dumps(plan([], kind="okr")), now="2026-12-23T12:00:00")
+    tasks = [{"id": f"t{n}", "name": f"Task {n}", "from": "2026-12-20"} for n in range(3)]
+    app = new_app(json.dumps(plan([], kind="okr", tasks=tasks)), now="2026-12-23T12:00:00")
     value = lambda: app.page.locator("[data-h=h1] .v").inner_text()
 
-    def report(pct, note):
-        app.click("[data-h=h1]")
-        app.page.fill("[name=pct]", pct)
+    def report(task, note):
+        app.click("[data-h=h1]", f"[data-task={task}]")
         app.page.fill("[name=note]", note)
         app.click("#report [type=submit]", "[data-a=close]")
 
-    app.click("[data-go='-1']", "[data-a=unlock]")
-    report("30", "First draft")
-    app.click("[data-a=today]")
-    assert value() == "30%"  # carries forward until the next report
-    report("55", "Second draft")
-    assert value() == "55%"
     app.click("[data-go='-1']")
-    assert value() == "30%"
     app.click("[data-h=h1]")
-    assert app.page.locator("[name=pct]").input_value() == "30"
+    app.page.wait_for_timeout(400)  # let the sheet finish sliding in
+    app.page.click("[data-task=t0]", force=True)  # marked as disabled, but a tap explains why
+    assert "locked" in app.page.locator("#toast").inner_text() and value() == "0 of 3"
+    app.click("[data-a=close]", "[data-a=unlock]")
+    report("t0", "First draft")
+    app.click("[data-a=today]")
+    assert value() == "1 of 3"
+    report("t1", "Second draft")
+    app.click("[data-h=h1]", "[data-untask=t2]", "[data-a=yes]", "[data-a=close]")
+    assert value() == "2 of 2"
+    app.click("[data-go='-1']")
+    assert value() == "1 of 3"  # the removed task is still there on earlier days
+    app.click("[data-h=h1]")
     assert app.page.locator(".log p").all_inner_texts() == ["First draft"]  # nothing from later days
     app.click("[data-a=close]", "[data-go='-1']")
-    assert value() == "0%"
+    assert value() == "0 of 3"
 
 
 def test_projects_follow_the_tree(new_app, server):
@@ -531,7 +568,7 @@ def test_projects_follow_the_tree(new_app, server):
     # one segment per item, in the same order, each filled by its own share
     fills = lambda row: app.page.evaluate("n => [...document.querySelectorAll('.mt')[n].querySelectorAll('.seg i')].map(x => [x.title, x.style.getPropertyValue('--f')])", row)
     assert fills(1) == [["d: 1 of 5", "20%"], ["c: 0 of 1", "0%"], ["a: 0 of 5", "0%"]]
-    assert fills(2) == [["b: 0%", "0%"]]
+    assert fills(2) == [["b: 0 of 1", "0%"]]
 
 
 def test_tree_groups_by_cadence(new_app, server):

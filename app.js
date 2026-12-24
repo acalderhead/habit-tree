@@ -41,13 +41,14 @@ const isText = x => typeof x === "string";
 const isBonus = b => isObj(b) && Object.entries(b).every(([m, x]) => /^\d{4}-\d{2}$/.test(m) && isObj(x) && x.amount >= 0 && Number.isFinite(x.amount) && Number.isFinite(x.pct || x.days) && (x.pct || x.days) > 0);
 const isSpans = a => Array.isArray(a) && a.every(p => isObj(p) && isDay(p.from) && optional(p.to, isDay));
 const isAreas = a => Array.isArray(a) && a.every(x => isObj(x) && isText(x.name) && optional(x.about, isText));
+const isTasks = a => Array.isArray(a) && a.every(t => isItem(t) && isDay(t.from) && optional(t.done, isDay) && optional(t.gone, isDay));
 const isReport = r => isObj(r) && optional(r.note, isText) && optional(r.pct, n => n >= 0 && n <= 100);
 const valid = s => isObj(s) && s.v === 1 && isObj(s.log) && Array.isArray(s.groups) && Array.isArray(s.habits)
   && optional(s.title, isText) && optional(s.about, isText)
   && s.groups.every(g => isItem(g) && optional(g.about, isText) && optional(g.areas, isAreas))
   && s.habits.every(h => isItem(h) && Number.isFinite(h.value) && isDay(h.created)
     && optional(h.past, a => Array.isArray(a) && a.every(p => isObj(p) && isDay(p.to) && Number.isFinite(p.value)))
-    && optional(h.kind, x => x === "okr") && optional(h.cadence, x => x in CADENCE) && optional(h.spans, isSpans) && optional(h.bonus, isBonus)
+    && optional(h.kind, x => x === "okr") && optional(h.cadence, x => x in CADENCE) && optional(h.spans, isSpans) && optional(h.tasks, isTasks) && optional(h.finished, x => x === "" || isDay(x)) && optional(h.bonus, isBonus)
     && [h.area, h.about, h.code].every(x => optional(x, isText)) && optional(h.due, isDay) && optional(h.follows, isId))
   && Object.entries(s.log).every(([k, ids]) => isDay(k) && Array.isArray(ids) && ids.every(isId))
   && optional(s.reports, r => isObj(r) && Object.entries(r).every(([k, x]) => isDay(k) && isObj(x) && Object.entries(x).every(([id, y]) => isId(id) && isReport(y))));
@@ -142,8 +143,8 @@ const keptStats = k => {
 };
 /* active milestones; one finished in an earlier month drops out */
 const projectStats = k => {
-  const before = add(k.slice(0, 8) + "01", -1), hs = S.habits.filter(h => isOkr(h) && activeOn(h, k) && liveOn(h, k) && groupLive(h, k) && percentOn(h, before) < 100).sort(byTree);
-  return { n: hs.filter(h => percentOn(h, k) >= 100).length, of: hs.length, parts: hs.map(h => ({ share: percentOn(h, k) / 100, tip: `${h.name}: ${percentOn(h, k)}%` })) };
+  const before = add(k.slice(0, 8) + "01", -1), hs = S.habits.filter(h => isOkr(h) && activeOn(h, k) && liveOn(h, k) && groupLive(h, k) && !complete(h, before)).sort(byTree).map(h => ({ h, ...taskCount(h, k) }));
+  return { n: hs.reduce((t, x) => t + x.n, 0), of: hs.reduce((t, x) => t + x.of, 0), parts: hs.map(x => ({ share: x.n / x.of, tip: `${x.h.name}: ${x.n} of ${x.of}` })) };
 };
 /* only daily habits are due every day. Anything else done that day, such as a weekly habit or work on an OKR, counts as a project. */
 const isDaily = h => !isOkr(h) && cadence(h) === "daily";
@@ -159,7 +160,14 @@ const earned = (id, to = today()) => Object.keys(S.log).filter(k => k <= to).red
 /* ---------- status ---------- */
 const report = (k, id) => ((S.reports || {})[k] || {})[id] || {};
 const reportDays = id => Object.keys(S.reports || {}).filter(k => S.reports[k][id]).sort().reverse();
-const percentOn = (h, k) => { const d = reportDays(h.id).find(x => x <= k && report(x, h.id).pct !== undefined); return d ? report(d, h.id).pct : 0; };
+/* A project is done or not. h.finished is the day it was marked complete, or "" once reopened. Older data has percent reports instead, where 100 means complete. */
+const complete = (h, k) => { if (h.finished !== undefined) return !!h.finished && h.finished <= k; const d = reportDays(h.id).find(x => x <= k && report(x, h.id).pct !== undefined); return !!d && report(d, h.id).pct >= 100; };
+/* tasks as of day k. Each has the day it was added, and maybe the day it was done or removed. */
+const tasksOn = (h, k) => (h.tasks || []).filter(t => t.from <= k && !(t.gone && t.gone <= k));
+const taskDone = (t, k) => !!t.done && t.done <= k;
+/* a project without tasks counts as one; a complete one counts in full */
+const taskCount = (h, k) => { const a = tasksOn(h, k), of = a.length || 1; return { n: complete(h, k) ? of : a.filter(t => taskDone(t, k)).length, of }; };
+const taskText = h => { const a = tasksOn(h, day); return a.length ? `${a.filter(t => taskDone(t, day)).length} of ${a.length}` : ""; };
 const donePeriod = (h, k) => { for (let d = k; period(h, d) === period(h, k); d = add(d, -1)) if (done(d, h.id)) return d; return null; };
 const STATUS = { on: "On track", risk: "At risk", late: "Off track", full: "Complete", open: "In progress", off: "Inactive" };
 const byGap = gap => gap >= -5 ? "on" : gap >= -15 ? "risk" : "late";
@@ -180,8 +188,8 @@ const expected = (h, k) => {
 const status = (h, k) => {
   if (!activeOn(h, k)) return "off";
   if (isOkr(h)) {
-    const p = percentOn(h, k), from = activeFrom(h, k); if (p >= 100) return "full"; if (!h.due) return "open"; if (k > h.due) return "late";
-    return byGap(p - Math.min(1, (dayNumber(k) - dayNumber(from)) / Math.max(1, dayNumber(h.due) - dayNumber(from))) * 100);
+    if (complete(h, k)) return "full"; if (!h.due) return "open";
+    return k > h.due ? "late" : daysLeft(h, k) <= 7 ? "risk" : "on";
   }
   if (cadence(h) !== "daily") return ["on", "risk"][misses(h, k)] || "late";
   return byGap((countTo(h, k) - expected(h, k)) / fullCount(h, k) * 100);
@@ -226,7 +234,7 @@ const isSel = (type, id) => sel.type === type && sel.id === id;
 /* a group's rows split by cadence, then milestones, then everything inactive */
 const branches = list => {
   const live = h => activeOn(h, day) || done(day, h.id), on = list.filter(live);
-  const count = hs => `${hs.filter(h => isOkr(h) ? percentOn(h, day) >= 100 : donePeriod(h, day)).length} of ${hs.length}${wide.matches ? "" : " done"}`;
+  const count = hs => `${hs.filter(h => isOkr(h) ? complete(h, day) : donePeriod(h, day)).length} of ${hs.length}${wide.matches ? "" : " done"}`;
   return [...["daily", ...ORDER].map(c => [CADENCE[c][0], on.filter(h => !isOkr(h) && cadence(h) === c)]), ["Milestones", on.filter(isOkr)]].map(([name, hs]) => ({ name, hs, sub: count(hs) }))
     .concat({ name: "Inactive", hs: list.filter(h => !live(h)), sub: "" }).filter(b => b.hs.length);
 };
@@ -267,7 +275,7 @@ const treeHtml = () => {
     p.cads.forEach(b => { nodes += `<div class="cn" style="left:${X[2] - 4}px;top:${w ? b.y - 31 : b.y - 14}px"><i></i><span>${b.name}</span><span class="gc">${b.sub}</span></div>`; });
     p.cads.flatMap(b => b.rows).forEach(({ h, y: hy, tall, sel: on }) => {
       const st = status(h, day), live = st !== "off" || done(day, h.id), okr = isOkr(h), hit = okr ? st === "full" : !!donePeriod(h, day) && live;
-      const value = !live ? "" : okr ? percentOn(h, day) + "%" : bonusOn(h, day) ? money(bonusTo(h, day, monthCount(h, day))) : "";
+      const value = !live ? "" : okr ? taskText(h) : bonusOn(h, day) ? money(bonusTo(h, day, monthCount(h, day))) : "";
       const worked = done(day, h.id);
       nodes += `<div class="hn${live ? "" : " dim"}${on ? " sel" : ""}" style="left:${X[3] - 20}px;top:${hy - tall / 2}px;height:${tall}px"><button type="button" class="mk" ${live ? `data-t="${h.id}" aria-pressed="${okr ? worked : hit}" ${ed ? "" : `aria-disabled="true"`}` : `data-h="${h.id}" tabindex="-1"`} aria-label="${!live ? "Open" : okr ? "Worked on" : "Done"}: ${esc(h.name)}, ${STATUS[st]}">${shape(h, st, hit, worked)}</button><button type="button" class="nl" data-h="${h.id}"><span class="nm">${esc(h.name)}</span><span class="v">${value}</span></button></div>`;
     });
@@ -290,7 +298,7 @@ const meter = (key, big, rest, share, side, pace, bar) => `<div class="mt${share
 /* whole days left after k: to the end of the week or month, or to an OKR's due date */
 const daysLeft = (h, k) => { if (isOkr(h)) return h.due ? dayNumber(h.due) - dayNumber(k) : Infinity; let n = 0; for (let d = add(k, 1); period(h, d) === period(h, k); d = add(d, 1)) n++; return n; };
 const SOON = { weekly: 2, biweekly: 3, monthly: 5 };
-const dueSoon = (h, k) => isOkr(h) ? percentOn(h, k) < 100 && daysLeft(h, k) <= 7 : !donePeriod(h, k) && daysLeft(h, k) <= SOON[cadence(h)];
+const dueSoon = (h, k) => isOkr(h) ? !complete(h, k) && daysLeft(h, k) <= 7 : !donePeriod(h, k) && daysLeft(h, k) <= SOON[cadence(h)];
 const othersOn = k => habitsOn(k).filter(h => !isDaily(h)).sort((a, b) => isOkr(a) - isOkr(b) || ORDER.indexOf(cadence(a)) - ORDER.indexOf(cadence(b)));
 const render = () => {
   const s = dayStats(day), m = monthStats(day), ed = editable(), past = day !== today(), month = fmt(day, { month: "long" });
@@ -344,11 +352,19 @@ const groupPanel = g => `<div class="shd"><h2>${esc(g.name)}</h2>${wide.matches 
   ${kids(shownOn(day).filter(h => h.groupId === g.id).sort((a, b) => activeOn(b, day) - activeOn(a, day)).map(h => [`data-h="${h.id}"`, h.name, STATUS[status(h, day)], status(h, day)]))}
   ${g.areas ? `<div class="sec"><dl class="defs">${g.areas.map(a => `<dt>${esc(a.name)}</dt><dd>${esc(a.about || "")}</dd>`).join("")}</dl></div>` : ""}`;
 const countsToward = h => `Counts toward ${fmt(home(h, day) + "-01", { month: "long" })}`;
+let taskDraft = null;
+const taskBlock = h => {
+  const list = tasksOn(h, day), ed = editable(), full = complete(h, day), off = ed ? "" : `aria-disabled="true"`;
+  return `<div class="sec tasks"><div class="sh"><h3>Tasks</h3><span>${taskText(h)}</span></div>
+  ${list.length ? `<ul class="ml">${list.map(t => { const on = taskDone(t, day); return `<li><button type="button" class="mk" data-task="${t.id}" data-of="${h.id}" aria-pressed="${on}" ${off} aria-label="Done: ${esc(t.name)}">${shape({}, on ? "on" : "off", on)}</button><span class="tn">${esc(t.name)}</span>${ed ? `<button type="button" class="ib" data-untask="${t.id}" data-of="${h.id}" aria-label="Remove ${esc(t.name)}">✕</button>` : ""}</li>`; }).join("")}</ul>` : ""}
+  ${ed ? `<form id="addtask" data-id="${h.id}"><input name="task" maxlength="120" autocomplete="off" placeholder="New task" aria-label="New task" value="${esc(taskDraft && taskDraft.id === h.id ? taskDraft.text : "")}"><button class="btn" type="submit">Add</button></form>` : ""}
+  <button class="btn chk${full ? " p" : ""}" type="button" data-finish="${h.id}" aria-pressed="${full}" ${ed ? "" : "disabled"}>${full ? "Project Complete" : "Mark Project Complete"}</button></div>`;
+};
 const reportForm = (h, okr) => {
   const r = report(day, h.id), ed = editable(), at = donePeriod(h, day), here = done(day, h.id), d = draft && draft.id === h.id && draft.day === day ? draft : {};
   const when = day === today() ? "Today" : short(day), lock = ed ? "" : "disabled";
   return `<form id="report" class="sec" data-id="${h.id}"><div class="sh"><h3>Report</h3><span>${when}</span></div>
-  ${okr ? `<button class="btn chk${here ? " p" : ""}" type="button" data-check="${h.id}" aria-pressed="${here}" ${lock}>${here ? "Worked on It" : "Mark Worked On"}</button><label class="f">Percent Complete<input name="pct" type="number" inputmode="numeric" min="0" max="100" value="${esc(d.pct ?? percentOn(h, day))}" ${lock}></label>`
+  ${okr ? `<button class="btn chk${here ? " p" : ""}" type="button" data-check="${h.id}" aria-pressed="${here}" ${lock}>${here ? "Worked on It" : "Mark Worked On"}</button>`
     : `<button class="btn chk${here ? " p" : ""}" type="button" data-check="${h.id}" aria-pressed="${here}" ${lock}>${here ? "Done" : "Mark Done"}</button>${at && !here ? `<p class="tip">Already done this ${CADENCE[cadence(h)][1]}, on ${short(at)}.</p>` : ""}${home(h, day) !== day.slice(0, 7) ? `<p class="tip">${countsToward(h)}, which has most of this ${CADENCE[cadence(h)][1]}.</p>` : ""}`}
   <label class="f">Note<textarea name="note" rows="2" maxlength="500" ${lock}>${esc(d.note ?? (r.note || ""))}</textarea></label>
   ${ed ? `<button class="btn" type="submit">Save Report</button>` : `<p class="tip">This day is locked. <button class="lk" type="button" data-a="unlock">Edit this day</button></p>`}</form>`;
@@ -361,14 +377,15 @@ const moneyBlock = h => {
 };
 const habitPanel = h => {
   const g = S.groups.find(x => x.id === h.groupId), st = status(h, day), okr = isOkr(h), id = h.id, days = Object.keys(S.log).filter(k => k <= day && done(k, id)).length; /* the panel shows the item as of the day on screen */
-  const past = reportDays(id).filter(k => k <= day), next = S.habits.find(x => x.follows === id), prev = S.habits.find(x => x.id === h.follows), on = openSpan(h);
+  const past = reportDays(id).filter(k => k <= day && report(k, id).note), next = S.habits.find(x => x.follows === id), prev = S.habits.find(x => x.id === h.follows), on = openSpan(h);
   const lead = `<div class="shd"><h2>${esc(h.name)}</h2>${wide.matches ? "" : X_BTN}</div><p class="st">${dot(st)}${STATUS[st]}<span class="sub">${esc([h.code, g && g.name, h.area].filter(Boolean).join(" · "))}</span></p>${h.about ? `<p class="tip">${esc(h.about)}</p>` : ""}`;
   return `${lead}
+  ${okr && st !== "off" ? taskBlock(h) : ""}
   ${st !== "off" || done(day, id) ? reportForm(h, okr) : ""}
   ${okr && st === "full" && next && !activeOn(next, today()) ? `<div class="sec"><p class="tip">Next: ${esc(next.name)}</p><button class="btn p" type="button" data-activate="${next.id}">Activate</button></div>` : ""}
   ${okr ? "" : moneyBlock(h)}
   ${days ? `<div class="sec">${heat(id)}</div>` : ""}
-  ${past.length ? `<div class="sec"><h3>Past Reports</h3><ul class="log">${past.slice(0, 30).map(k => { const r = report(k, id); return `<li><div class="sh"><span>${short(k)}</span><span>${r.pct === undefined ? "" : r.pct + "%"}</span></div>${r.note ? `<p>${esc(r.note)}</p>` : ""}</li>`; }).join("")}</ul></div>` : ""}
+  ${past.length ? `<div class="sec"><h3>Past Reports</h3><ul class="log">${past.slice(0, 30).map(k => { const r = report(k, id); return `<li><div class="sh"><span>${short(k)}</span></div>${r.note ? `<p>${esc(r.note)}</p>` : ""}</li>`; }).join("")}</ul></div>` : ""}
   <div class="sec">${kv([["Type", okr ? "OKR" : "KPI"], okr ? 0 : ["Cadence", h.spans && !h.cadence && st === "off" ? "Not set" : CADENCE[cadence(h)][0]], on ? [on.from > today() ? "Starts" : "Started", fmt(on.from, { month: "short", day: "numeric", year: "numeric" })] : 0, h.due ? ["Due", short(h.due)] : 0, days ? [okr ? "Days Worked" : "Days Done", days] : 0, !okr && days && cadence(h) === "daily" ? ["Streak", `${streak(id, day)} ${streak(id, day) === 1 ? "day" : "days"}`] : 0, earned(id, day) ? ["Earned", money(earned(id, day))] : 0, prev ? ["Follows", `<button class="lk" type="button" data-h="${prev.id}">${esc(prev.name)}</button>`] : 0, next ? ["Followed By", `<button class="lk" type="button" data-h="${next.id}">${esc(next.name)}</button>`] : 0])}</div>
   <div class="btns"><button class="btn" type="button" data-edit="${id}">Edit</button>${on ? `<button class="btn" type="button" data-pause="${id}">Pause</button>` : `<button class="btn p" type="button" data-activate="${id}">Activate</button>`}</div>`;
 };
@@ -395,7 +412,7 @@ const othersSheet = (okr, keep) => {
   open = { type: "others", okr };
   const list = othersOn(day).filter(h => isOkr(h) === okr), ed = editable();
   const row = h => { const at = isOkr(h) ? (done(day, h.id) ? day : null) : donePeriod(h, day), n = daysLeft(h, day), left = n < 0 ? "Overdue" : n ? `${n} ${n === 1 ? "day" : "days"} left` : "Last day", st = status(h, day);
-    const sub = isOkr(h) ? `${percentOn(h, day)}%${dueSoon(h, day) ? ", " + left.toLowerCase() : ""}${at ? ", worked on" : ""}` : at ? `Done ${at === day ? "on this day" : short(at)}` : left;
+    const sub = isOkr(h) ? [complete(h, day) ? "Complete" : taskText(h), dueSoon(h, day) ? left : "", at && !complete(h, day) ? "Worked on" : ""].filter(Boolean).map((x, i) => i ? x.toLowerCase() : x).join(", ") : at ? `Done ${at === day ? "on this day" : short(at)}` : left;
     return `<li><button type="button" class="mk" data-t="${h.id}" aria-pressed="${!!at}" ${ed ? "" : `aria-disabled="true"`} aria-label="${isOkr(h) ? "Worked on" : "Done"}: ${esc(h.name)}">${shape(h, st, isOkr(h) ? st === "full" : !!at, !!at)}</button><button type="button" class="kid" data-h="${h.id}"><span>${esc(h.name)}</span><span class="sub${dueSoon(h, day) ? " due" : ""}">${sub}</span></button></li>`; };
   /* same order as the tree */
   const part = g => { const hs = branches(list.filter(h => h.groupId === g.id)).flatMap(b => b.hs); return hs.length ? `<h3>${esc(g.name)}</h3><ul class="ml">${hs.map(row).join("")}</ul>` : ""; };
@@ -502,6 +519,17 @@ const toggle = (id, again) => {
   if (i < 0 && !isOkr(h) && home(h, day) !== day.slice(0, 7)) toast(countsToward(h));
   cheer = [];
 };
+/* every change to a project goes through here, so a bar that fills gets its shine */
+const change = (id, edit) => { if (!editable()) return toast("This day is locked.", "unlock", "Edit This Day"); const before = fullBars(); edit(S.habits.find(h => h.id === id)); save(); cheer = fullBars().filter(k => !before.includes(k)); refresh(); cheer = []; };
+const toggleTask = (id, task) => change(id, h => { const t = h.tasks.find(x => x.id === task); if (taskDone(t, day)) delete t.done; else t.done = day; });
+const removeTask = (id, task) => change(id, h => { const t = h.tasks.find(x => x.id === task); if (t.from === day) h.tasks = h.tasks.filter(x => x !== t); else t.gone = day; });
+const addTask = form => { const name = form.task.value.trim(); if (!name) return; taskDraft = null; change(form.dataset.id, h => { h.tasks = [...(h.tasks || []), { id: uid(), name, from: day }]; }); const f = $("#addtask"); if (f) f.task.focus(); };
+const finish = id => {
+  const h = S.habits.find(x => x.id === id), left = tasksOn(h, day).filter(t => !taskDone(t, day)).length, set = v => change(id, x => { x.finished = v; });
+  if (complete(h, day)) return set("");
+  if (left) return ask(`${left} ${left === 1 ? "task is" : "tasks are"} still open. Mark this project complete anyway?`, "Mark Complete", () => set(day));
+  set(day);
+};
 const setArch = (id, kind, v) => { const x = (kind === "group" ? S.groups : S.habits).find(o => o.id === id); x.archived = v; if (v) x.archivedOn = today(); else delete x.archivedOn; save(); render(); };
 /* the current active span, which may start in the future */
 const openSpan = h => (h.spans || [{ from: h.created }]).find(p => !p.to);
@@ -534,6 +562,9 @@ document.addEventListener("click", e => {
   if (d.month) { const f = parse(open.first); f.setMonth(f.getMonth() + +d.month); return calendarSheet(dkey(f)); }
   if (d.t) return toggle(d.t);
   if (d.check) return toggle(d.check, true);
+  if (d.task) return toggleTask(d.of, d.task);
+  if (d.untask) return ask("Remove this task? Earlier days keep it.", "Remove", () => removeTask(d.of, d.untask));
+  if (d.finish) return finish(d.finish);
   if (d.h) return select("habit", d.h);
   if (d.g) return select("group", d.g);
   if ("root" in d) return select("root");
@@ -571,7 +602,7 @@ document.addEventListener("click", e => {
     case "reset": return ask("Erase every habit and all history on this device? Export a backup first if you want one.", "Erase", erase);
   }
 });
-document.addEventListener("input", e => { const f = e.target.closest("#report"); if (f) draft = { id: f.dataset.id, day, note: f.note.value, pct: f.pct && f.pct.value }; });
+document.addEventListener("input", e => { const f = e.target.closest("#report"); if (f) draft = { id: f.dataset.id, day, note: f.note.value }; if (e.target.name === "task") taskDraft = { id: e.target.form.dataset.id, text: e.target.value }; });
 document.addEventListener("change", e => {
   if (e.target.name === "kind") { e.target.form.dataset.kind = e.target.value; return; }
   if (e.target.id !== "imp" || !e.target.files[0]) return;
@@ -582,7 +613,7 @@ const saveReport = form => {
   if (!editable()) return;
   const id = form.dataset.id, note = form.note.value.trim(), r = {}, all = { ...S.reports }, on = { ...all[day] };
   if (note) r.note = note;
-  if (form.pct) r.pct = Math.min(100, Math.max(0, +form.pct.value || 0));
+  const old = report(day, id).pct; if (old !== undefined) r.pct = old; /* kept from older versions */
   if (Object.keys(r).length) on[id] = r; else delete on[id];
   if (Object.keys(on).length) all[day] = on; else delete all[day];
   S.reports = all; draft = null; save(); refresh();
@@ -604,6 +635,7 @@ const saveHabit = (f, id, activate) => {
 document.addEventListener("submit", e => {
   e.preventDefault();
   if (e.target.id === "report") return saveReport(e.target);
+  if (e.target.id === "addtask") return addTask(e.target);
   if (e.target.id !== "f") return;
   const f = new FormData(e.target), { kind, id, activate, back } = open, name = f.get("name").trim(); if (!name) return;
   if (kind === "group") {
