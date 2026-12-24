@@ -113,15 +113,15 @@ const monthStats = k => {
   return { got, pool: hs.reduce((t, h) => { const b = bonusOn(h, k); return t + (b && ((activeOn(h, k) && liveOn(h, k)) || countTo(h, k)) ? b.amount : 0); }, 0),
     pace: hs.reduce((t, h) => t + (activeOn(h, k) && liveOn(h, k) ? bonusTo(h, k, expected(h, k)) : 0), 0) };
 };
-/* only daily habits are due every day. Anything else done that day, such as a weekly habit or work on an OKR, is extra. */
+/* only daily habits are due every day. Anything else done that day, such as a weekly habit or work on an OKR, counts as a project. */
 const isDaily = h => !isOkr(h) && cadence(h) === "daily";
 const dayStats = k => {
   const hs = habitsOn(k), due = hs.filter(isDaily), n = due.filter(h => done(k, h.id)).length, got = hs.reduce((t, h) => t + earnedOn(h, k), 0);
   const left = due.filter(h => !done(k, h.id)).reduce((t, h) => { const c = countTo(h, k); return t + valueOn(h, k) + bonusTo(h, k, c + 1) - bonusTo(h, k, c); }, 0);
-  return { got, could: got + left, n, of: due.length, extra: hs.filter(h => !isDaily(h) && done(k, h.id)).length };
+  return { got, could: got + left, n, of: due.length, projects: hs.filter(h => !isDaily(h) && done(k, h.id)).length };
 };
-/* 0 to 1, for shading a day; a day with only extras still shows */
-const dayShare = s => Math.max(s.of ? s.n / s.of : 0, s.extra ? 0.2 : 0);
+/* 0 to 1, for shading a day; a day with only projects still shows */
+const dayShare = s => Math.max(s.of ? s.n / s.of : 0, s.projects ? 0.2 : 0);
 const earned = id => Object.keys(S.log).reduce((t, k) => t + S.habits.filter(h => !id || h.id === id).reduce((a, h) => a + earnedOn(h, k), 0), 0);
 
 /* ---------- status ---------- */
@@ -186,12 +186,20 @@ const weeks = () => {
 };
 
 /* ---------- tree ---------- */
+const ORDER = ["weekly", "biweekly", "monthly"];
 const shape = (h, st, on, worked) => isOkr(h)
   ? `<svg viewBox="0 0 24 24"><path class="sh-${st}${on ? " fill" : ""}" d="M12 2L22 12L12 22L2 12Z"/>${on ? `<path class="ck" d="M8 12l3 3 5-6"/>` : worked ? `<path class="sh-${st} fill" d="M12 8.5L15.5 12L12 15.5L8.5 12Z"/>` : ""}</svg>`
   : `<svg viewBox="0 0 24 24"><circle class="sh-${st}${on ? " fill" : ""}" cx="12" cy="12" r="9.5"/>${on ? `<path class="ck" d="M8 12l3 3 5-6"/>` : ""}</svg>`;
 const isSel = (type, id) => sel.type === type && sel.id === id;
+/* a group's rows split by cadence, then milestones, then everything inactive */
+const branches = list => {
+  const live = h => activeOn(h, day) || done(day, h.id), on = list.filter(live);
+  const count = hs => `${hs.filter(h => isOkr(h) ? percentOn(h, day) >= 100 : donePeriod(h, day)).length} of ${hs.length}${wide.matches ? "" : " done"}`;
+  return [...["daily", ...ORDER].map(c => [CADENCE[c][0], on.filter(h => !isOkr(h) && cadence(h) === c)]), ["Milestones", on.filter(isOkr)]].map(([name, hs]) => ({ name, hs, sub: count(hs) }))
+    .concat({ name: "Inactive", hs: list.filter(h => !live(h)), sub: "" }).filter(b => b.hs.length);
+};
 const treeHtml = () => {
-  const w = wide.matches, X = w ? [18, 150, 300] : [16, 44, 78], R = 9, all = shownOn(day), ed = editable();
+  const w = wide.matches, X = w ? [18, 120, 270, 370] : [16, 40, 64, 94], R = 9, all = shownOn(day), ed = editable();
   const parts = groups(true).map(g => { const hs = all.filter(h => h.groupId === g.id); return { g, hs, list: hs.filter(h => showInactive || activeOn(h, day) || done(day, h.id)) }; })
     .filter(p => p.hs.length || !p.g.archived);
   if (!parts.length) return `<div class="empty"><p>No habits yet. What you add stays on this device.</p><div class="btns"><button class="btn" type="button" data-a="settings">Import Backup</button><button class="btn p" type="button" data-a="newhabit">Add Habit</button></div></div>`;
@@ -201,8 +209,13 @@ const treeHtml = () => {
   parts.forEach(p => {
     y += w ? 34 : 0;
     if (!w) { p.y = y + 22; y += 44; }
-    p.rows = p.list.map(h => { const tall = activeOn(h, day) || done(day, h.id) ? 44 : 32, row = { h, y: y + tall / 2, tall }; y += tall; return row; });
-    if (w) { if (p.rows.length) p.y = p.rows[0].y; else { p.y = y + 16; y += 32; } }
+    p.cads = branches(p.list).map((b, i) => {
+      if (!w) { b.y = y + 14; y += 28; } else if (i) y += 28;
+      b.rows = b.hs.map(h => { const tall = activeOn(h, day) || done(day, h.id) ? 44 : 32, row = { h, y: y + tall / 2, tall }; y += tall; return row; });
+      if (w) b.y = b.rows[0].y;
+      return b;
+    });
+    if (w) { if (p.cads.length) p.y = p.cads[0].y; else { p.y = y + 16; y += 32; } }
   });
   const link = (px, py, kids, cx) => {
     if (!kids.length) return;
@@ -212,18 +225,19 @@ const treeHtml = () => {
     const c = kids.find(k => k.sel);
     if (c) edges += `<path class="on" d="${c.y === py ? `M${px} ${py}H${cx}` : `M${px} ${py}${w ? `H${tx - R}Q${tx} ${py} ${tx} ${py + R}` : ""}V${c.y - R}Q${tx} ${c.y} ${tx + R} ${c.y}H${cx}`}"/>`;
   };
-  parts.forEach(p => { p.rows.forEach(r => { r.sel = isSel("habit", r.h.id); }); p.sel = isSel("group", p.g.id) || p.rows.some(r => r.sel); });
+  parts.forEach(p => { p.cads.forEach(b => { b.rows.forEach(r => { r.sel = isSel("habit", r.h.id); }); b.sel = b.rows.some(r => r.sel); }); p.sel = isSel("group", p.g.id) || p.cads.some(b => b.sel); });
   link(X[0], rootY(), parts, X[1]);
-  parts.forEach(p => link(X[1], p.y, p.rows, X[2]));
+  parts.forEach(p => { link(X[1], p.y, p.cads, X[2]); p.cads.forEach(b => link(X[2], b.y, b.rows, X[3])); });
   const parent = (x, py, attr, name, sub, st, on) => `<button type="button" class="pn${on ? " sel" : ""}" ${attr} style="left:${x - 7}px;top:${w ? py - 37 : py - 20}px"><i class="pd bg-${st}"></i><span class="gn">${esc(name)}</span><span class="gc">${sub}</span></button>`;
   nodes += parent(X[0], rootY(), "data-root", S.title || "Habits", "", groupStatus(all), sel.type === "root");
   parts.forEach(p => {
-    nodes += parent(X[1], p.y, `data-g="${p.g.id}"`, p.g.name, `${p.hs.filter(h => activeOn(h, day)).length} of ${p.hs.length} active`, groupStatus(p.hs), isSel("group", p.g.id));
-    p.rows.forEach(({ h, y: hy, tall, sel: on }) => {
+    nodes += parent(X[1], p.y, `data-g="${p.g.id}"`, p.g.name, `${p.hs.filter(h => activeOn(h, day)).length} of ${p.hs.length}${w ? "" : " active"}`, groupStatus(p.hs), isSel("group", p.g.id));
+    p.cads.forEach(b => { nodes += `<div class="cn" style="left:${X[2] - 4}px;top:${w ? b.y - 31 : b.y - 14}px"><i></i><span>${b.name}</span><span class="gc">${b.sub}</span></div>`; });
+    p.cads.flatMap(b => b.rows).forEach(({ h, y: hy, tall, sel: on }) => {
       const st = status(h, day), live = st !== "off" || done(day, h.id), okr = isOkr(h), hit = okr ? st === "full" : !!donePeriod(h, day) && live;
       const value = !live ? "" : okr ? percentOn(h, day) + "%" : bonusOn(h, day) ? money(bonusTo(h, day, countTo(h, day))) : "";
       const worked = done(day, h.id);
-      nodes += `<div class="hn${live ? "" : " dim"}${on ? " sel" : ""}" style="left:${X[2] - 20}px;top:${hy - tall / 2}px;height:${tall}px"><button type="button" class="mk" ${live ? `data-t="${h.id}" aria-pressed="${okr ? worked : hit}" ${ed ? "" : `aria-disabled="true"`}` : `data-h="${h.id}" tabindex="-1"`} aria-label="${!live ? "Open" : okr ? "Worked on" : "Done"}: ${esc(h.name)}, ${STATUS[st]}">${shape(h, st, hit, worked)}</button><button type="button" class="nl" data-h="${h.id}"><span class="nm">${esc(h.name)}</span><span class="v">${value}</span></button></div>`;
+      nodes += `<div class="hn${live ? "" : " dim"}${on ? " sel" : ""}" style="left:${X[3] - 20}px;top:${hy - tall / 2}px;height:${tall}px"><button type="button" class="mk" ${live ? `data-t="${h.id}" aria-pressed="${okr ? worked : hit}" ${ed ? "" : `aria-disabled="true"`}` : `data-h="${h.id}" tabindex="-1"`} aria-label="${!live ? "Open" : okr ? "Worked on" : "Done"}: ${esc(h.name)}, ${STATUS[st]}">${shape(h, st, hit, worked)}</button><button type="button" class="nl" data-h="${h.id}"><span class="nm">${esc(h.name)}</span><span class="v">${value}</span></button></div>`;
     });
   });
   return `<div class="tree${w ? " w" : ""}" style="height:${y + 8}px"><svg class="edges" width="100%" height="${y + 8}" aria-hidden="true">${edges}</svg>${nodes}</div>`;
@@ -237,7 +251,6 @@ let cheer = []; /* bars that just filled, for one render */
 const fullBars = () => { const s = dayStats(day), m = monthStats(day); return [["count", s.n, s.of], ["day", s.got, s.could], ["month", m.got, m.pool]].filter(([, a, b]) => b && a / b >= FULL).map(([k]) => k); };
 const meter = (key, big, rest, share, side, pace) => `<div class="mt${share >= FULL ? " full" : ""}${cheer.includes(key) ? " win" : ""}"><div class="mh"><b>${big}</b><span>${rest}</span>${share >= FULL ? CHECK : ""}<span class="side">${side}</span></div><div class="bar"><i style="width:${Math.min(1, share) * 100}%"></i>${pace ? `<em style="left:${Math.min(1, pace) * 100}%" title="On pace"></em>` : ""}</div></div>`;
 /* active habits that are not due every day: longer cadences first, then OKRs */
-const ORDER = ["weekly", "biweekly", "monthly"];
 /* whole days left after k: to the end of the week or month, or to an OKR's due date */
 const daysLeft = (h, k) => { if (isOkr(h)) return h.due ? dayNumber(h.due) - dayNumber(k) : Infinity; let n = 0; for (let d = add(k, 1); period(h, d) === period(h, k); d = add(d, 1)) n++; return n; };
 const SOON = { weekly: 2, biweekly: 3, monthly: 5 };
@@ -256,7 +269,7 @@ const render = () => {
       <button type="button" class="d" data-a="calendar" aria-label="Choose a day"><b>${past ? fmt(day, { weekday: "long" }) : "Today"}${DOWN}</b><span>${fmt(day, { month: "long", day: "numeric", year: "numeric" })}</span></button>
       ${past ? `<button type="button" class="ib" data-a="today" aria-label="Back to today" title="Back to today">${TO_TODAY}</button>` : `<span class="ib"></span>`}
       <button type="button" class="ib" data-go="1" aria-label="Next day" ${past ? "" : "disabled"}>${RIGHT}</button></div>
-    ${meter("count", s.n, `of ${s.of}`, s.of ? s.n / s.of : 0, `${s.extra ? `<span>+${s.extra} extra</span>` : ""}${others.length ? `<button class="lk${soon ? " soon" : ""}" type="button" data-a="others">${soon ? `${soon} due soon` : waiting ? `${waiting} more open` : "More"}${RIGHT}</button>` : ""}`)}
+    ${meter("count", s.n, `of ${s.of}`, s.of ? s.n / s.of : 0, `${s.projects ? `<span>${s.projects} ${s.projects === 1 ? "project" : "projects"}</span>` : ""}${others.length ? `<button class="lk" type="button" data-a="others">${soon ? `${soon} due soon` : waiting ? `${waiting} more open` : "More"}${RIGHT}</button>` : ""}`)}
     ${paid ? meter("day", money(s.got), `of ${money(s.could)}`, s.could ? s.got / s.could : 0, "<span>Day</span>") + meter("month", money(m.got), `of ${money(m.pool)}`, m.pool ? m.got / m.pool : 0, `<span>${month}</span>`, m.pool ? m.pace / m.pool : 0) : ""}
   </section>
   <section class="card tc">${off || !showInactive ? `<div class="tb"><button class="lk" type="button" data-a="inactive" aria-pressed="${!showInactive}">${showInactive ? "Hide Inactive" : "Show Inactive"}</button></div>` : ""}${treeHtml()}${S.groups.length ? KEY_HTML : ""}</section>
@@ -335,7 +348,7 @@ const othersSheet = keep => {
     const sub = isOkr(h) ? `${percentOn(h, day)}%${dueSoon(h, day) ? ", " + left.toLowerCase() : ""}${at ? ", worked on" : ""}` : at ? `Done ${at === day ? "on this day" : short(at)}` : left;
     return `<li><button type="button" class="mk" data-t="${h.id}" aria-pressed="${!!at}" ${ed ? "" : `aria-disabled="true"`} aria-label="${isOkr(h) ? "Worked on" : "Done"}: ${esc(h.name)}">${shape(h, st, isOkr(h) ? st === "full" : !!at, !!at)}</button><button type="button" class="kid" data-h="${h.id}"><span>${esc(h.name)}</span><span class="sub">${sub}</span></button></li>`; };
   const part = (title, list) => list.length ? `<h3>${title}</h3><ul class="ml">${list.map(row).join("")}</ul>` : "";
-  show(`<div class="shd"><h2>Not Daily</h2>${X_BTN}</div><div class="oth">${part("Due Soon", soon)}${ORDER.map(c => part(CADENCE[c][0], all.filter(h => !isOkr(h) && cadence(h) === c))).join("")}${part("Milestones", all.filter(isOkr))}</div>`, keep);
+  show(`<div class="shd"><h2>Projects</h2>${X_BTN}</div><div class="oth">${part("Due Soon", soon)}${ORDER.map(c => part(CADENCE[c][0], all.filter(h => !isOkr(h) && cadence(h) === c))).join("")}${part("Milestones", all.filter(isOkr))}</div>`, keep);
 };
 const formSheet = (kind, id, activate) => {
   const isH = kind === "habit", x = id ? (isH ? S.habits : S.groups).find(o => o.id === id) : null;
@@ -404,15 +417,15 @@ const confetti = (points, count) => {
   const probe = document.createElement("i"); document.body.append(probe);
   const colors = ["--on", "--risk", "--late", "--full"].map(v => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; }); probe.remove();
   const bits = points.flatMap(([x, y]) => Array.from({ length: count }, (_, i) => {
-    const lean = points.length > 1 ? (x ? -0.45 : 0.45) : 0, a = -Math.PI / 2 + lean + (Math.random() - 0.5) * 1.3, v = (points.length > 1 ? 14 : 8) * (0.5 + Math.random() * 0.8);
-    return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w: 4 + Math.random() * 4, h: 7 + Math.random() * 5, turn: Math.random() * 6.3, spin: (Math.random() - 0.5) * 0.25, flip: Math.random() * 6.3, flap: 0.1 + Math.random() * 0.15, color: colors[i % colors.length] };
+    const lean = points.length > 1 ? (x ? -0.5 : 0.5) : (0.5 - x / innerWidth) * 0.7, a = -Math.PI / 2 + lean + (Math.random() - 0.5) * 1.9, v = (points.length > 1 ? 14 : 8) * (0.5 + Math.random() * 0.8);
+    return { x, y, vx: Math.cos(a) * v * 1.5, vy: Math.sin(a) * v, w: 4 + Math.random() * 4, h: 7 + Math.random() * 5, turn: Math.random() * 6.3, spin: (Math.random() - 0.5) * 0.25, flip: Math.random() * 6.3, flap: 0.1 + Math.random() * 0.15, color: colors[i % colors.length] };
   }));
   const life = 2600; let begin = 0, last = 0;
   const frame = now => {
     if (!begin) begin = last = now;
     const dt = Math.min(3, (now - last) / 16.7), age = (now - begin) / life; last = now;
     if (age >= 1) return c.remove();
-    g.clearRect(0, 0, innerWidth, innerHeight); g.globalAlpha = Math.min(1, (1 - age) * 3);
+    g.clearRect(0, 0, c.width, c.height); g.globalAlpha = Math.min(1, (1 - age) * 3);
     bits.forEach(b => {
       const drag = Math.pow(0.965, dt);
       b.vx = b.vx * drag + Math.sin(b.flip) * 0.06 * dt; b.vy = b.vy * drag + 0.16 * dt;

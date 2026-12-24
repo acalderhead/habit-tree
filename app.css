@@ -36,7 +36,9 @@ h2{font-size:17px;font-weight:600;margin:0}
 .bar em{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink)}
 .bar{height:6px;border-radius:3px;background:var(--line);margin-top:var(--s2);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--acc);border-radius:3px;transition:width .2s}
-.lk{border:0;background:none;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;font-size:13px;color:var(--ink)}
+.lk{border:0;background:none;padding:0;cursor:pointer;font-size:13px;color:var(--mute)}
+/* a link inside a sentence or message still needs a mark */
+.tip .lk,#toast .lk{text-decoration:underline;text-underline-offset:3px}
 /* tree: lines are one svg, nodes are buttons placed over it */
 .tc{padding:var(--s3)}
 .tb{display:flex;justify-content:flex-end}
@@ -51,6 +53,11 @@ h2{font-size:17px;font-weight:600;margin:0}
 .pn.sel .pd{box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--ink)}
 .pn .gn{font-weight:600}
 .pn .gc{color:var(--mute);font-size:13px}
+.cn{position:absolute;display:flex;align-items:center;gap:var(--s2);height:28px;white-space:nowrap;color:var(--mute);font-size:13px;pointer-events:none}
+.cn i{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.cn span:nth-child(2){color:var(--ink)}
+.w .cn{height:24px;padding-left:0}
+.w .cn i{position:absolute;left:0;top:27px}
 .w .pn{height:44px;align-items:flex-start;padding-left:0}
 .w .pn .pd{position:absolute;left:0;top:30px}
 .hn{position:absolute;right:0;display:flex;align-items:center}
@@ -107,7 +114,6 @@ label.f input,label.f select{display:block;width:100%;margin-top:var(--s1);font:
 .mg{margin-bottom:var(--s4)}
 
 .btns+.btns{margin-top:var(--s2)}
-.soon{font-weight:600;text-decoration-color:var(--risk);text-decoration-thickness:2px}
 /* calendar and toast */
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--s1);text-align:center}
 .cal span{color:var(--mute);font-size:13px}

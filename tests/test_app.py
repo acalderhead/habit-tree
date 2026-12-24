@@ -287,7 +287,7 @@ def test_top_card(new_app, server):
     today = height()
     assert app.earned() == ["0 of 1 1 more open", "$0 of $1.79 Day", "$5.38 of $50 December"]
     app.click("[data-a=others]", "#sheet [data-t=w1]", "#sheet [data-t=o1]", "[data-a=close]")
-    assert app.earned()[0] == "0 of 1 +2 extra More"
+    assert app.earned()[0] == "0 of 1 2 projects More"
     assert app.stored()["log"]["2026-12-23"] == ["w1", "o1"]
     for step in ["[data-go='-1']", "[data-a=unlock]", "[data-a=lock]", "[data-a=today]"]:
         app.click(step)
@@ -396,6 +396,19 @@ def test_reorder(new_app, server):
     assert app.names() == ["Read", "Walk"] and app.total() == total
     assert app.page.locator(".gn").all_inner_texts()[1:] == ["Mind", "Health"]
     assert sorted(h["order"] for h in app.stored()["habits"]) == [0, 1, 2]
+
+
+def test_tree_groups_by_cadence(new_app, server):
+    state = plan([])
+    base = state["habits"][0]
+    state["habits"] += [{**base, "id": "h2"}, {**base, "id": "w1", "cadence": "weekly"}, {**base, "id": "o1", "kind": "okr"}, {**base, "id": "x1", "spans": []}]
+    app = new_app(json.dumps(state), now="2026-12-23T12:00:00")
+    rows = lambda: [" ".join(t.split()) for t in app.page.locator(".cn").all_inner_texts()]
+    assert rows() == ["Daily 0 of 2 done", "Weekly 0 of 1 done", "Milestones 0 of 1 done", "Inactive"]
+    app.click("[data-t=h1]", "[data-t=w1]")
+    assert rows()[:2] == ["Daily 1 of 2 done", "Weekly 1 of 1 done"]
+    app.click("[data-a=inactive]")
+    assert rows()[-1] == "Milestones 0 of 1 done"
 
 
 def test_wide_screen_uses_a_side_panel(new_app, server):
