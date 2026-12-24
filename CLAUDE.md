@@ -81,6 +81,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 - Type sizes: 13, 15, 17, 22 px. Form inputs are 16 px.
 - Spacing: the `--s1` to `--s5` variables only.
 - Labels left, values right. Stack fields that hold more than one value.
+- Show every dollar amount to the cent.
 - Title case for noun labels.
 - No clutter. Prefer removing an element to adding one.
 

@@ -14,7 +14,7 @@ const parse = k => { const [y, m, d] = k.split("-").map(Number); return new Date
 const add = (k, n) => { const d = parse(k); d.setDate(d.getDate() + n); return dkey(d); };
 const today = () => dkey(new Date());
 const fmt = (k, o) => parse(k).toLocaleDateString("en-US", o);
-const money = n => "$" + (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const money = n => "$" + (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /* ---------- cadence ---------- */
 const CADENCE = { daily: ["Daily", "day"], weekly: ["Weekly", "week"], biweekly: ["Every 2 Weeks", "2-week period"], monthly: ["Monthly", "month"] };

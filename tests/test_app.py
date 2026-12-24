@@ -95,14 +95,14 @@ class App:
 def test_value_change_keeps_past(new_app, server):
     app = new_app(json.dumps(sample_state()))
     app.set_value("h1", 5)
-    assert app.total() == "$8 total"
+    assert app.total() == "$8.00 total"
     app.click("[data-t=h1]")
-    assert app.total() == "$13 total"
+    assert app.total() == "$13.00 total"
     app.set_value("h1", 4)
-    assert app.total() == "$12 total"
+    assert app.total() == "$12.00 total"
     assert app.stored()["habits"][0]["past"] == [{"to": day(-1), "value": 2}]
     app.click("[data-go='-1']")
-    assert app.earned()[:2] == ["2 of 2", "$3 of $3 Day"]
+    assert app.earned()[:2] == ["2 of 2", "$3.00 of $3.00 Day"]
 
 
 def test_past_day_is_locked(new_app, server):
@@ -116,7 +116,7 @@ def test_past_day_is_locked(new_app, server):
 def test_archived_habit_stays_in_past(new_app, server):
     app = new_app(json.dumps(sample_state()))
     app.click("[data-h=h2]", "[data-edit=h2]", "[data-arch=h2]", "[data-a=yes]", "[data-a=close]")
-    assert app.names() == ["Walk"] and app.total() == "$8 total"
+    assert app.names() == ["Walk"] and app.total() == "$8.00 total"
     app.click("[data-go='-1']")
     assert app.names() == ["Walk", "Read"]
 
@@ -220,16 +220,16 @@ def bonus(amount, **full):
 
 def test_bonus_pays_a_daily_rate_up_to_the_cap(new_app, server):
     # 50 / (90% of 31 days) is 1.79 a day; 28 days reach the full amount and a perfect month pays no more
-    for count, total in [(1, "$1.79"), (20, "$35.84"), (27, "$48.39"), (28, "$50"), (31, "$50")]:
+    for count, total in [(1, "$1.79"), (20, "$35.84"), (27, "$48.39"), (28, "$50.00"), (31, "$50.00")]:
         app = new_app(json.dumps(plan(december(count), **bonus(50, pct=90))), now=MONTH_END)
         assert app.total() == f"{total} total", (count, app.total())
     app = new_app(json.dumps(plan(december(25), **bonus(30, days=20))), now=MONTH_END)
-    assert app.total() == "$30 total"
+    assert app.total() == "$30.00 total"
 
 
 def test_bonus_counts_a_week_once(new_app, server):
     app = new_app(json.dumps(plan(["2026-12-07", "2026-12-08"], cadence="weekly", **bonus(20, days=4))), now=MONTH_END)
-    assert app.total() == "$5 total"
+    assert app.total() == "$5.00 total"
 
 
 def test_bonus_change_keeps_past_months(new_app, server):
@@ -285,7 +285,7 @@ def test_top_card(new_app, server):
     app = new_app(json.dumps(state), now="2026-12-23T12:00:00")
     height = lambda: app.page.locator(".top-card").bounding_box()["height"]
     today = height()
-    assert app.earned() == ["0 of 1 1 more open", "$0 of $1.79 Day", "$5.38 of $50 December"]
+    assert app.earned() == ["0 of 1 1 more open", "$0.00 of $1.79 Day", "$5.38 of $50.00 December"]
     app.click("[data-a=others]", "#sheet [data-t=w1]", "#sheet [data-t=o1]", "[data-a=close]")
     assert app.earned()[0] == "0 of 1 2 projects"
     assert app.stored()["log"]["2026-12-23"] == ["w1", "o1"]
@@ -344,7 +344,7 @@ def test_win(new_app, server):
     assert toast.is_hidden() and app.page.locator(".mt.full").count() == 0
     app = new_app(json.dumps(plan(december(27), **bonus(50, pct=90))), now="2026-12-28T12:00:00")
     app.click("[data-t=h1]")
-    assert "Full $50 earned for December" in app.page.locator("#toast").inner_text()
+    assert "Full $50.00 earned for December" in app.page.locator("#toast").inner_text()
     app.click("[data-a=manage]", "[data-a=close]")
     assert app.page.locator(".mt.full").count() == 3
 
