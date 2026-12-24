@@ -115,7 +115,8 @@ label.f input,label.f select{display:block;width:100%;margin-top:var(--s1);font:
 
 .btns+.btns{margin-top:var(--s2)}
 /* calendar and toast */
-.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--s1);text-align:center}
+/* always six weeks tall, so changing month never moves the sheet */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto repeat(6,44px);gap:var(--s1);text-align:center}
 .cal span{color:var(--mute);font-size:13px}
 /* the shade stays pale enough for one number color on every day */
 .cal button{height:44px;border:0;border-radius:10px;padding:0;color:var(--ink);background:color-mix(in srgb,var(--acc) var(--r),var(--line));cursor:pointer}

@@ -378,6 +378,19 @@ def test_calendar(new_app, server):
     assert app.page.locator("#sheet").is_hidden()
 
 
+def test_calendar_keeps_its_height(new_app, server):
+    state = plan([], spans=[{"from": "2026-01-01"}])
+    state["habits"][0]["created"] = "2026-01-01"
+    app = new_app(json.dumps(state), now="2026-08-31T12:00:00")
+    app.click("[data-a=calendar]")
+    seen = set()
+    for _ in range(7):  # August has six rows of days, February has four
+        box = app.page.locator("#sheet").bounding_box()
+        seen.add((box["y"], box["height"], app.page.locator("[data-month='-1']").bounding_box()["y"]))
+        app.click("[data-month='-1']")
+    assert len(seen) == 1, seen
+
+
 def test_locked_day_explains_itself(new_app, server):
     app = new_app(json.dumps(plan(december(3))), now="2026-12-23T12:00:00")
     app.click("[data-go='-1']")
