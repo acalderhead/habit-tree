@@ -148,7 +148,7 @@ const expected = (h, k) => {
 const status = (h, k) => {
   if (!activeOn(h, k)) return "off";
   if (isOkr(h)) {
-    const p = percentOn(h, k), from = activeFrom(h, k); if (p >= 100) return "full"; if (!h.due) return "open";
+    const p = percentOn(h, k), from = activeFrom(h, k); if (p >= 100) return "full"; if (!h.due) return "open"; if (k > h.due) return "late";
     return byGap(p - Math.min(1, (dayNumber(k) - dayNumber(from)) / Math.max(1, dayNumber(h.due) - dayNumber(from))) * 100);
   }
   if (cadence(h) !== "daily") return ["on", "risk"][misses(h, k)] || "late";
@@ -330,7 +330,7 @@ const calendarSheet = first => {
 };
 const othersSheet = keep => {
   open = { type: "others" };
-  const list = othersOn(day), soon = list.filter(h => dueSoon(h, day)), all = list.filter(h => !soon.includes(h)), ed = editable();
+  const list = othersOn(day), soon = list.filter(h => dueSoon(h, day)).sort((a, b) => daysLeft(a, day) - daysLeft(b, day)), all = list.filter(h => !soon.includes(h)), ed = editable();
   const row = h => { const at = isOkr(h) ? (done(day, h.id) ? day : null) : donePeriod(h, day), n = daysLeft(h, day), left = n < 0 ? "Overdue" : n ? `${n} ${n === 1 ? "day" : "days"} left` : "Last day", st = status(h, day);
     const sub = isOkr(h) ? `${percentOn(h, day)}%${dueSoon(h, day) ? ", " + left.toLowerCase() : ""}${at ? ", worked on" : ""}` : at ? `Done ${at === day ? "on this day" : short(at)}` : left;
     return `<li><button type="button" class="mk" data-t="${h.id}" aria-pressed="${!!at}" ${ed ? "" : `aria-disabled="true"`} aria-label="${isOkr(h) ? "Worked on" : "Done"}: ${esc(h.name)}">${shape(h, st, isOkr(h) ? st === "full" : !!at, !!at)}</button><button type="button" class="kid" data-h="${h.id}"><span>${esc(h.name)}</span><span class="sub">${sub}</span></button></li>`; };
@@ -395,10 +395,35 @@ const download = (text, name) => {
 const replaceAll = x => { S = x; starter = null; draft = null; sel = { type: "root" }; save(); close(); render(); };
 const erase = () => replaceAll(blank());
 const toastBox = $("#toast"); let toastTimer = 0;
-/* the bars may be scrolled out of view, so a win also shows where the tap was made */
-const BITS = Array.from({ length: 16 }, (_, i) => { const a = Math.PI * (1 + i / 15), r = 70 + i * 37 % 50; return `<i style="--x:${Math.round(Math.cos(a) * r * 1.4)}px;--y:${Math.round(Math.sin(a) * r)}px;background:var(--${["on", "risk", "late"][i % 3]})"></i>`; }).join("");
-const celebrate = text => toast(text, null, null, CHECK + BITS);
-const toast = (text, action, label, art = "") => { toastBox.innerHTML = `${art}<span>${esc(text)}</span>${action ? `<button class="lk" type="button" data-a="${action}">${esc(label)}</button>` : ""}`; toastBox.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastBox.hidden = true; }, 5000); };
+/* paper confetti: thrown up from each point, then it slows, flutters and falls. The day's win starts at the tapped circle, the month's at both bottom corners. */
+let tapAt = [0, 0];
+const confetti = (points, count) => {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const c = document.createElement("canvas"), g = c.getContext("2d"), scale = devicePixelRatio || 1;
+  c.className = "confetti"; c.width = innerWidth * scale; c.height = innerHeight * scale; g.scale(scale, scale); document.body.append(c);
+  const probe = document.createElement("i"); document.body.append(probe);
+  const colors = ["--on", "--risk", "--late", "--full"].map(v => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; }); probe.remove();
+  const bits = points.flatMap(([x, y]) => Array.from({ length: count }, (_, i) => {
+    const lean = points.length > 1 ? (x ? -0.45 : 0.45) : 0, a = -Math.PI / 2 + lean + (Math.random() - 0.5) * 1.3, v = (points.length > 1 ? 14 : 8) * (0.5 + Math.random() * 0.8);
+    return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w: 4 + Math.random() * 4, h: 7 + Math.random() * 5, turn: Math.random() * 6.3, spin: (Math.random() - 0.5) * 0.25, flip: Math.random() * 6.3, flap: 0.1 + Math.random() * 0.15, color: colors[i % colors.length] };
+  }));
+  const life = 2600; let begin = 0, last = 0;
+  const frame = now => {
+    if (!begin) begin = last = now;
+    const dt = Math.min(3, (now - last) / 16.7), age = (now - begin) / life; last = now;
+    if (age >= 1) return c.remove();
+    g.clearRect(0, 0, innerWidth, innerHeight); g.globalAlpha = Math.min(1, (1 - age) * 3);
+    bits.forEach(b => {
+      const drag = Math.pow(0.965, dt);
+      b.vx = b.vx * drag + Math.sin(b.flip) * 0.06 * dt; b.vy = b.vy * drag + 0.16 * dt;
+      b.x += b.vx * dt; b.y += b.vy * dt; b.turn += b.spin * dt; b.flip += b.flap * dt;
+      g.save(); g.translate(b.x, b.y); g.rotate(b.turn); g.scale(1, Math.cos(b.flip)); g.fillStyle = b.color; g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); g.restore();
+    });
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+};
+const toast = (text, action, label) => { toastBox.innerHTML = `<span>${esc(text)}</span>${action ? `<button class="lk" type="button" data-a="${action}">${esc(label)}</button>` : ""}`; toastBox.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastBox.hidden = true; }, 5000); };
 const toggle = (id, again) => {
   if (!editable()) return toast("This day is locked.", "unlock", "Edit This Day");
   /* already done on another day of this week or month: show it rather than log it twice */
@@ -407,8 +432,8 @@ const toggle = (id, again) => {
   const a = S.log[day] || (S.log[day] = []), i = a.indexOf(id); before = fullBars();
   i < 0 ? a.push(id) : a.splice(i, 1); if (!a.length) delete S.log[day]; save();
   cheer = fullBars().filter(k => !before.includes(k)); refresh();
-  if (cheer.includes("month")) celebrate(`Full ${money(monthStats(day).pool)} earned for ${fmt(day, { month: "long" })}`);
-  else if (cheer.includes("count")) celebrate(day === today() ? "Every daily habit done today" : "Every daily habit done");
+  if (cheer.includes("month")) { confetti([[0, innerHeight], [innerWidth, innerHeight]], 70); toast(`Full ${money(monthStats(day).pool)} earned for ${fmt(day, { month: "long" })}`); }
+  else if (cheer.includes("count")) confetti([tapAt], 45);
   cheer = [];
 };
 const setArch = (id, kind, v) => { const x = (kind === "group" ? S.groups : S.habits).find(o => o.id === id); x.archived = v; if (v) x.archivedOn = today(); else delete x.archivedOn; save(); render(); };
@@ -439,6 +464,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button,[data-day]"); if (!b) { if (e.target === scrim) close(); return; }
   const d = b.dataset;
   toastBox.hidden = true;
+  const at = b.getBoundingClientRect(); tapAt = [at.left + at.width / 2, at.top + at.height / 2];
   if (d.month) { const f = parse(open.first); f.setMonth(f.getMonth() + +d.month); return calendarSheet(dkey(f)); }
   if (d.t) return toggle(d.t);
   if (d.check) return toggle(d.check, true);

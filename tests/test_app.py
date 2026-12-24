@@ -254,6 +254,7 @@ def test_status(new_app, server):
     assert label(plan(["2026-12-07"], cadence="weekly")) == "At risk"
     assert label(plan(["2026-11-30"], cadence="weekly")) == "Off track"
     assert label(plan([], kind="okr")) == "In progress"
+    assert label(plan([], kind="okr", due="2026-12-19")) == "Off track"
 
 
 def test_activate_and_pause(new_app, server):
@@ -332,7 +333,7 @@ def test_win(new_app, server):
     app = new_app(json.dumps(plan(december(26), **bonus(50, pct=90))), now="2026-12-28T12:00:00")
     toast = app.page.locator("#toast")
     app.click("[data-t=h1]")
-    assert "Every daily habit done today" in toast.inner_text()
+    assert toast.is_hidden() and app.page.locator(".confetti").count() == 1  # the day gets confetti, but no message
     assert app.page.locator(".mt.win").count() == 2 and app.page.locator(".mt.full").count() == 2
     app.click("[data-t=h1]")
     assert toast.is_hidden() and app.page.locator(".mt.full").count() == 0

@@ -27,13 +27,12 @@ h2{font-size:17px;font-weight:600;margin:0}
 .side .lk{display:inline-flex;align-items:center}
 .side svg{width:14px;height:14px;margin-right:-4px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .mt .bar{position:relative;margin-top:var(--s1);overflow:visible}
-.mh>svg{align-self:center;width:18px;height:18px;fill:none;stroke:var(--acc);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.mh>svg{position:relative;top:1.5px;align-self:center;width:18px;height:18px;fill:none;stroke:var(--acc);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .win .bar i{position:relative;overflow:hidden}
 .win .bar i::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgb(255 255 255/.85),transparent);animation:shine .9s .15s ease-out 2}
 .win .mh>svg{animation:pop .5s cubic-bezier(.3,1.6,.5,1) both}
 @keyframes shine{to{transform:translateX(100%)}}
 @keyframes pop{from{transform:scale(0) rotate(-30deg)}}
-@keyframes fly{from{transform:none;opacity:1}70%{opacity:1}to{transform:translate(var(--x),var(--y)) rotate(200deg);opacity:0}}
 .bar em{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink)}
 .bar{height:6px;border-radius:3px;background:var(--line);margin-top:var(--s2);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--acc);border-radius:3px;transition:width .2s}
@@ -121,8 +120,7 @@ label.f input,label.f select{display:block;width:100%;margin-top:var(--s1);font:
 .oth .mk{height:44px;width:32px}
 #toast{position:fixed;left:50%;bottom:calc(var(--s5) + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:12;display:flex;gap:var(--s4);align-items:center;white-space:nowrap;padding:var(--s3) var(--s4);border-radius:10px;background:var(--ink);color:var(--card)}
 #toast[hidden]{display:none}
-#toast svg{width:20px;height:20px;margin-right:calc(-1*var(--s2));fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;animation:pop .5s cubic-bezier(.3,1.6,.5,1) both}
-#toast i{position:absolute;left:50%;top:0;width:8px;height:8px;border-radius:2px;opacity:0;pointer-events:none;animation:fly 1.1s ease-out}
+.confetti{position:fixed;inset:0;width:100%;height:100%;z-index:13;pointer-events:none}
 #toast .lk{color:inherit;min-height:24px}
 @media(max-width:359px){.day .ib{width:32px}}
 /* node panel */
