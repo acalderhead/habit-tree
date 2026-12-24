@@ -103,7 +103,7 @@ def test_value_change_keeps_past(new_app, server):
     assert app.total() == "$12.00 total"
     assert app.stored()["habits"][0]["past"] == [{"to": day(-1), "value": 2}]
     app.click("[data-go='-1']")
-    assert app.earned()[:2] == ["2 of 2", "$3.00 of $3.00 Day"]
+    assert app.earned()[:2] == ["2 of 2 Day", "$3.00 of $3.00 Day"]
 
 
 def test_past_day_is_locked(new_app, server):
@@ -286,9 +286,9 @@ def test_top_card(new_app, server):
     app = new_app(json.dumps(state), now="2026-12-23T12:00:00")
     height = lambda: app.page.locator(".top-card").bounding_box()["height"]
     today = height()
-    assert app.earned() == ["0 of 1 Day", "$0.00 of $1.79 Day", "0 of 5 1 more open", "$5.38 of $50.00 December"]
-    app.click("[data-a=others]", "#sheet [data-t=w1]", "#sheet [data-t=o1]", "[data-a=close]")
-    assert app.earned()[0] == "0 of 1 Day" and app.earned()[2] == "1 of 5 2 projects"
+    assert app.earned() == ["0 of 1 Day", "$0.00 of $1.79 Day", "0 of 5 Month · 1 more open", "0 of 1 Projects", "$5.38 of $50.00 December"]
+    app.click("[data-a=others]", "#sheet [data-t=w1]", "[data-a=close]", "[data-a=projects]", "#sheet [data-t=o1]", "[data-a=close]")
+    assert app.earned()[0] == "0 of 1 Day" and app.earned()[2] == "1 of 5 Month"
     assert app.stored()["log"]["2026-12-23"] == ["w1", "o1"]
     for step in ["[data-go='-1']", "[data-a=unlock]", "[data-a=lock]", "[data-a=today]"]:
         app.click(step)
@@ -298,15 +298,15 @@ def test_top_card(new_app, server):
 def test_due_soon(new_app, server):
     def side(now, days=(), **fields):
         app = new_app(json.dumps(plan(days, **fields)), now=f"{now}T12:00:00")
-        return app.page.locator("[data-a=others]").inner_text()
+        return app.page.locator("[data-a=others], [data-a=projects]").inner_text()
 
-    assert side("2026-12-23", cadence="weekly") == "1 more open"  # Wednesday
-    assert side("2026-12-24", cadence="weekly") == "1 due soon"
-    assert side("2026-12-24", ["2026-12-21"], cadence="weekly") == "More"
-    assert side("2026-12-25", cadence="monthly") == "1 more open"
-    assert side("2026-12-26", cadence="monthly") == "1 due soon"
-    assert side("2026-12-23", kind="okr", due="2026-12-30") == "1 due soon"
-    assert side("2026-12-23", kind="okr") == "More"
+    assert side("2026-12-23", cadence="weekly") == "Month · 1 more open"  # Wednesday
+    assert side("2026-12-24", cadence="weekly") == "Month · 1 due soon"
+    assert side("2026-12-24", ["2026-12-21"], cadence="weekly") == "Month"
+    assert side("2026-12-25", cadence="monthly") == "Month · 1 more open"
+    assert side("2026-12-26", cadence="monthly") == "Month · 1 due soon"
+    assert side("2026-12-23", kind="okr", due="2026-12-30") == "Projects · 1 due soon"
+    assert side("2026-12-23", kind="okr") == "Projects"
 
 
 def test_midnight_moves_to_the_new_day(new_app, server):
@@ -523,9 +523,15 @@ def test_projects_follow_the_tree(new_app, server):
     app = new_app(json.dumps(state), now="2026-12-23T12:00:00")
     ids = lambda box: app.page.evaluate("s => [...document.querySelectorAll(s + ' .mk[data-t]')].map(b => b.dataset.t).filter(t => t !== 'h1')", box)
     app.click("[data-t=d]")
-    assert app.page.locator("[data-a=others]").inner_text() == "1 project · 1 due soon"
+    assert ids(".tree") == ["d", "c", "b", "a"]
     app.click("[data-a=others]")
-    assert ids("#sheet") == ids(".tree") == ["d", "c", "b", "a"]
+    assert ids("#sheet") == ["d", "c", "a"]
+    app.click("[data-a=close]", "[data-a=projects]")
+    assert ids("#sheet") == ["b"]
+    # one segment per item, in the same order, each filled by its own share
+    fills = lambda row: app.page.evaluate("n => [...document.querySelectorAll('.mt')[n].querySelectorAll('.seg i')].map(x => [x.title, x.style.getPropertyValue('--f')])", row)
+    assert fills(1) == [["d: 1 of 5", "20%"], ["c: 0 of 1", "0%"], ["a: 0 of 5", "0%"]]
+    assert fills(2) == [["b: 0%", "0%"]]
 
 
 def test_tree_groups_by_cadence(new_app, server):
