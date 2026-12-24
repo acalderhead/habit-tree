@@ -125,26 +125,22 @@ const monthStats = k => {
     pace: hs.reduce((t, h) => t + (activeOn(h, k) && liveOn(h, k) ? bonusTo(h, k, expected(h, k)) : 0), 0) };
 };
 /* weeks, 2 weeks and months kept in the month of k, out of those that belong to it. A period is owed if the habit is active when it ends. */
-const byTree = (a, b) => { const g = x => (S.groups.find(y => y.id === x.groupId) || {}).order; return g(a) - g(b) || isOkr(a) - isOkr(b) || ORDER.indexOf(cadence(a)) - ORDER.indexOf(cadence(b)) || a.order - b.order; };
 const groupLive = (h, k) => liveOn(S.groups.find(g => g.id === h.groupId) || {}, k);
 const keptStats = k => {
   const m = k.slice(0, 7), to = closing(k);
-  const items = S.habits.filter(h => !isOkr(h) && !isDaily(h)).sort(byTree).map(h => {
-    let n = 0, of = 0;
-    periodsIn(h, m).forEach(s => {
-      const e = LENGTH[cadence(h)] ? add(s, LENGTH[cadence(h)] - 1) : m + "-" + daysIn(s); let hit = false;
-      for (let d = s; d <= e && d <= to; d = add(d, 1)) if (done(d, h.id)) { hit = true; break; }
-      if (hit) n++;
-      if (hit || (activeOn(h, e) && liveOn(h, e) && groupLive(h, e))) of++;
-    });
-    return { name: h.name, n, of };
-  }).filter(x => x.of);
-  return { n: items.reduce((t, x) => t + x.n, 0), of: items.reduce((t, x) => t + x.of, 0), parts: items.map(x => ({ share: x.n / x.of, tip: `${x.name}: ${x.n} of ${x.of}` })) };
+  let n = 0, of = 0;
+  S.habits.filter(h => !isOkr(h) && !isDaily(h)).forEach(h => periodsIn(h, m).forEach(s => {
+    const e = LENGTH[cadence(h)] ? add(s, LENGTH[cadence(h)] - 1) : m + "-" + daysIn(s); let hit = false;
+    for (let d = s; d <= e && d <= to; d = add(d, 1)) if (done(d, h.id)) { hit = true; break; }
+    if (hit) n++;
+    if (hit || (activeOn(h, e) && liveOn(h, e) && groupLive(h, e))) of++;
+  }));
+  return { n, of };
 };
 /* active milestones; one finished in an earlier month drops out */
 const projectStats = k => {
-  const before = add(k.slice(0, 8) + "01", -1), hs = S.habits.filter(h => isOkr(h) && activeOn(h, k) && liveOn(h, k) && groupLive(h, k) && !complete(h, before)).sort(byTree).map(h => ({ h, ...taskCount(h, k) }));
-  return { n: hs.reduce((t, x) => t + x.n, 0), of: hs.reduce((t, x) => t + x.of, 0), parts: hs.flatMap(x => Array.from({ length: x.of }, (_, i) => ({ share: i < x.n ? 1 : 0, tip: `${x.h.name}: ${x.n} of ${x.of}`, last: i === x.of - 1 }))) };
+  const before = add(k.slice(0, 8) + "01", -1), hs = S.habits.filter(h => isOkr(h) && activeOn(h, k) && liveOn(h, k) && groupLive(h, k) && !complete(h, before)).map(h => taskCount(h, k));
+  return { n: hs.reduce((t, x) => t + x.n, 0), of: hs.reduce((t, x) => t + x.of, 0) };
 };
 /* only daily habits are due every day. Anything else done that day, such as a weekly habit or work on an OKR, counts as a project. */
 const isDaily = h => !isOkr(h) && cadence(h) === "daily";
@@ -291,8 +287,8 @@ let cheer = []; /* bars that just filled, for one render */
 const fullBars = () => { const s = dayStats(day), m = monthStats(day), c = keptStats(day), p = projectStats(day); return [["kept", c.n, c.of], ["projects", p.n, p.of], ["count", s.n, s.of], ["day", s.got, s.could], ["month", m.got, m.pool]].filter(([, a, b]) => b && a / b >= FULL).map(([k]) => k); };
 /* cropped to the mark itself, so its bottom edge sits on the text's baseline */
 const TICK = '<svg viewBox="3.5 5.5 18 13"><path d="M5 12l5 5L20 7"/></svg>';
-/* one segment per part, each filled by its own share. `last` ends a group with a wider gap. Too many to read makes a plain bar. */
-const segments = (parts, most = 20) => parts.length && parts.length <= most ? `<div class="bar seg">${parts.map((p, i) => `<i class="${p.share >= 1 ? "f" : p.share ? "p" : ""}${p.last ? " e" : ""}" style="--i:${i / parts.length};--f:${p.share * 100}%"${p.tip ? ` title="${esc(p.tip)}"` : ""}></i>`).join("")}</div>` : "";
+/* one segment per thing to do, filled from the left; past 40 they are too thin to read, so the bar is plain */
+const segments = (n, of) => of && of <= 40 ? `<div class="bar seg">${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="f"' : ""} style="--i:${i / of}"></i>`).join("")}</div>` : "";
 const meter = (key, big, rest, share, side, pace, bar) => `<div class="mt${share >= FULL ? " full" : ""}${cheer.includes(key) ? " win" : ""}"><div class="mh"><b>${big}</b><span>${rest}</span>${share >= FULL ? TICK : ""}<span class="side">${side}</span></div>${bar || `<div class="bar"><i style="width:${Math.min(1, share) * 100}%"></i>${pace ? `<em style="left:${Math.min(1, pace) * 100}%" title="On pace"></em>` : ""}</div>`}</div>`;
 /* active habits that are not due every day: longer cadences first, then OKRs */
 /* whole days left after k: to the end of the week or month, or to an OKR's due date */
@@ -315,10 +311,10 @@ const render = () => {
       <button type="button" class="d" data-a="calendar" aria-label="Choose a day"><b>${past ? fmt(day, { weekday: "long" }) : "Today"}${DOWN}</b><span>${fmt(day, { month: "long", day: "numeric", year: "numeric" })}</span></button>
       ${past ? `<button type="button" class="ib" data-a="today" aria-label="Back to today" title="Back to today">${TO_TODAY}</button>` : `<span class="ib"></span>`}
       <button type="button" class="ib" data-go="1" aria-label="Next day" ${past ? "" : "disabled"}>${RIGHT}</button></div>
-    ${meter("count", s.n, `of ${s.of}`, s.of ? s.n / s.of : 0, "<span>Day</span>", 0, segments(Array.from({ length: s.of }, (_, i) => ({ share: i < s.n ? 1 : 0 }))))}
+    ${meter("count", s.n, `of ${s.of}`, s.of ? s.n / s.of : 0, "<span>Day</span>", 0, segments(s.n, s.of))}
     ${paid ? meter("day", money(s.got), `of ${money(s.could)}`, s.could ? s.got / s.could : 0, "<span>Day</span>") : ""}
-    ${repeats ? meter("kept", kept.n, `of ${kept.of}`, kept.of ? kept.n / kept.of : 0, link("Month", "others", soon(false) ? `${soon(false)} due soon` : waiting ? `${waiting} more open` : ""), 0, segments(kept.parts)) : ""}
-    ${projects ? meter("projects", proj.n, `of ${proj.of}`, proj.of ? proj.n / proj.of : 0, link("Projects", "projects", soon(true) ? `${soon(true)} due soon` : ""), 0, segments(proj.parts, 40)) : ""}
+    ${repeats ? meter("kept", kept.n, `of ${kept.of}`, kept.of ? kept.n / kept.of : 0, link("Month", "others", soon(false) ? `${soon(false)} due soon` : waiting ? `${waiting} more open` : ""), 0, segments(kept.n, kept.of)) : ""}
+    ${projects ? meter("projects", proj.n, `of ${proj.of}`, proj.of ? proj.n / proj.of : 0, link("Projects", "projects", soon(true) ? `${soon(true)} due soon` : ""), 0, segments(proj.n, proj.of)) : ""}
     ${paid ? meter("month", money(m.got), `of ${money(m.pool)}`, m.pool ? m.got / m.pool : 0, `<span>${month}</span>`, m.pool ? m.pace / m.pool : 0) : ""}
   </section>
   <section class="card tc">${off || !showInactive ? `<div class="tb"><button class="lk" type="button" data-a="inactive" aria-pressed="${!showInactive}">${showInactive ? "Hide Inactive" : "Show Inactive"}</button></div>` : ""}${treeHtml()}${S.groups.length ? KEY_HTML : ""}</section>

@@ -288,7 +288,7 @@ def test_project_tasks(new_app, server):
     assert page.locator("[name=note]").input_value() == "Half typed"
     assert row() == "1 of 2 Projects" and page.locator("[data-h=h1] .v").inner_text() == "1 of 2"
     assert [task.get("done") for task in tasks()] == ["2026-12-31", None]
-    assert page.evaluate("[...document.querySelectorAll('.mt')[1].querySelectorAll('.seg i')].map(x => x.style.getPropertyValue('--f'))") == ["100%", "0%"]
+    assert page.evaluate("[...document.querySelectorAll('.mt')[1].querySelectorAll('.seg i')].map(x => x.className)") == ["f", ""]
     app.click("[data-finish]")
     assert "1 task is still open" in page.locator("#ask").inner_text()
     app.click("[data-a=yes]")
@@ -456,7 +456,7 @@ def test_daily_bar_is_segmented(new_app, server):
     app.page.wait_for_timeout(300)
     colors = app.page.evaluate("[...document.querySelector('.seg').children].map(x => getComputedStyle(x).backgroundColor)")
     assert len(set(colors[:2])) == len(set(colors[2:])) == 1 and colors[0] != colors[2], colors
-    assert segments(21)[1]() == (0, 0)
+    assert segments(41)[1]() == (0, 0)
 
 
 def test_calendar_keeps_its_height(new_app, server):
@@ -566,10 +566,10 @@ def test_projects_follow_the_tree(new_app, server):
     assert ids("#sheet") == ["d", "c", "a"]
     app.click("[data-a=close]", "[data-a=projects]")
     assert ids("#sheet") == ["b"]
-    # one segment per item, in the same order, each filled by its own share
-    fills = lambda row: app.page.evaluate("n => [...document.querySelectorAll('.mt')[n].querySelectorAll('.seg i')].map(x => [x.title, x.style.getPropertyValue('--f')])", row)
-    assert fills(1) == [["d: 1 of 5", "20%"], ["c: 0 of 1", "0%"], ["a: 0 of 5", "0%"]]
-    assert fills(2) == [["b: 0 of 1", "0%"]]
+    # one segment per week, month, or task, filled from the left whichever item was done
+    fills = lambda row: app.page.evaluate("n => [...document.querySelectorAll('.mt')[n].querySelectorAll('.seg i')].map(x => x.className)", row)
+    assert fills(1) == ["f"] + [""] * 10
+    assert fills(2) == [""]
 
 
 def test_tree_groups_by_cadence(new_app, server):
