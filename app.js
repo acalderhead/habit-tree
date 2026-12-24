@@ -9,9 +9,11 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 const uid = () => Math.random().toString(36).slice(2, 9);
 
 /* ---------- dates (local time, keys are YYYY-MM-DD) ---------- */
+/* the same few dates are worked out thousands of times per tap, so date math remembers its answers */
+const memo = f => { const seen = new Map(); return (...a) => { const k = a.join(); if (!seen.has(k)) seen.set(k, f(...a)); return seen.get(k); }; };
 const dkey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const parse = k => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
-const add = (k, n) => { const d = parse(k); d.setDate(d.getDate() + n); return dkey(d); };
+const add = memo((k, n) => { const d = parse(k); d.setDate(d.getDate() + n); return dkey(d); });
 const today = () => dkey(new Date());
 const fmt = (k, o) => parse(k).toLocaleDateString("en-US", o);
 const money = n => "$" + (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -19,7 +21,7 @@ const money = n => "$" + (Math.round(n * 100) / 100).toLocaleString("en-US", { m
 /* ---------- cadence ---------- */
 const CADENCE = { daily: ["Daily", "day"], weekly: ["Weekly", "week"], biweekly: ["Every 2 Weeks", "2-week period"], monthly: ["Monthly", "month"] };
 const cadence = h => h.cadence || "daily";
-const dayNumber = k => { const [y, m, d] = k.split("-").map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+const dayNumber = memo(k => { const [y, m, d] = k.split("-").map(Number); return Date.UTC(y, m - 1, d) / 864e5; });
 /* weeks start on Sunday; day number 3 (1970-01-04) was a Sunday */
 const period = (h, k) => ({ daily: k, weekly: Math.floor((dayNumber(k) - 3) / 7), biweekly: Math.floor((dayNumber(k) - 3) / 14), monthly: k.slice(0, 7) })[cadence(h)];
 /* a week or 2 weeks belongs to the month that holds most of its days; an even split goes to the month it ends in */
@@ -28,7 +30,7 @@ const periodStart = (h, k) => { const n = LENGTH[cadence(h)]; return n ? add(k, 
 const home = (h, k) => { const n = LENGTH[cadence(h)]; return (n ? add(periodStart(h, k), n >> 1) : k).slice(0, 7); };
 /* first days of the periods that belong to month m */
 const periodsIn = (h, m) => { const n = LENGTH[cadence(h)], a = []; if (!n) return [m + "-01"]; for (let d = periodStart(h, m + "-01"); d.slice(0, 7) <= m; d = add(d, n)) if (home(h, d) === m) a.push(d); return a; };
-const daysIn = k => { const [y, m] = k.split("-").map(Number); return new Date(y, m, 0).getDate(); };
+const daysIn = memo(k => { const [y, m] = k.split("-").map(Number); return new Date(y, m, 0).getDate(); });
 
 /* ---------- storage ---------- */
 const blank = () => ({ v: 1, sample: false, groups: [], habits: [], log: {} });
@@ -74,7 +76,7 @@ const root = document.documentElement, bars = [...document.querySelectorAll("met
 const paintBars = () => bars.forEach((m, i) => { m.content = root.dataset.theme && pref("theme") ? barColors[+(root.dataset.theme === "dark")] : barColors[i]; });
 const setTheme = v => { pref("theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; paintBars(); };
 paintBars();
-let chart = pref("chart") === "sum" ? "sum" : "week";
+let chart = pref("chart") === "sum" ? "sum" : "by";
 const fresh = localStorage.getItem(KEY) === null;
 let S = load();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { ask("This change could not be saved. Export a backup from Settings."); } };
@@ -82,7 +84,7 @@ save();
 
 /* ---------- view state (not saved) ---------- */
 let day = today(), unlocked = null, open = null, lastToday = today();
-let sel = { type: "root" }, filter = "all", reordering = false, draft = null, starter = null;
+let sel = { type: "root" }, filter = "all", kind = "day", reordering = false, draft = null, starter = null;
 
 /* ---------- queries ---------- */
 const groups = (all) => S.groups.filter(g => all || !g.archived).sort((a, b) => a.order - b.order);
@@ -111,8 +113,8 @@ const fullCount = (h, k) => {
   return b.days || b.pct / 100 * times;
 };
 /* only the first check-off in a week, 2 weeks or month counts */
-const counts = (h, k) => { if (!done(k, h.id)) return false; for (let d = add(k, -1); period(h, d) === period(h, k); d = add(d, -1)) if (done(d, h.id)) return false; return true; };
-const countTo = (h, k, m = k.slice(0, 7)) => { let n = 0; for (let d = LENGTH[cadence(h)] ? add(m + "-01", -13) : m + "-01"; d <= k; d = add(d, 1)) if (home(h, d) === m && counts(h, d)) n++; return n; };
+const counts = (h, k) => { if (!done(k, h.id)) return false; if (cadence(h) === "daily") return true; for (let d = add(k, -1); period(h, d) === period(h, k); d = add(d, -1)) if (done(d, h.id)) return false; return true; };
+const countTo = (h, k, m = k.slice(0, 7)) => { let n = 0; for (let d = LENGTH[cadence(h)] ? add(m + "-01", -13) : m + "-01"; d <= k; d = add(d, 1)) if (counts(h, d) && home(h, d) === m) n++; return n; };
 /* a month's last week can run into the next month, so the month's last day shows its final count */
 const closing = k => +k.slice(8) === daysIn(k) ? add(k, 13) : k;
 const monthCount = (h, k) => countTo(h, closing(k), k.slice(0, 7));
@@ -153,8 +155,8 @@ const projectStats = k => {
 const isDaily = h => !isOkr(h) && cadence(h) === "daily";
 const dayStats = k => {
   const hs = habitsOn(k), due = hs.filter(isDaily), n = due.filter(h => done(k, h.id)).length, got = hs.reduce((t, h) => t + earnedOn(h, k), 0);
-  const left = due.filter(h => !done(k, h.id)).reduce((t, h) => { const c = countTo(h, k); return t + valueOn(h, k) + bonusTo(h, k, c + 1) - bonusTo(h, k, c); }, 0);
-  return { got, could: got + left, n, of: due.length, projects: hs.filter(h => !isDaily(h) && done(k, h.id)).length };
+  const left = () => due.filter(h => !done(k, h.id)).reduce((t, h) => { const c = countTo(h, k); return t + valueOn(h, k) + bonusTo(h, k, c + 1) - bonusTo(h, k, c); }, 0);
+  return { got, get could() { return got + left(); }, n, of: due.length, projects: hs.filter(h => !isDaily(h) && done(k, h.id)).length };
 };
 /* 0 to 1, for shading a day; a day with only projects still shows */
 const dayShare = s => Math.max(s.of ? s.n / s.of : 0, s.projects ? 0.2 : 0);
@@ -213,24 +215,38 @@ const PENCIL = '<svg viewBox="0 0 24 24"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0
 const TO_TODAY = '<svg viewBox="0 0 24 24"><path d="M5 6l6 6-6 6M12 6l6 6-6 6M20 6v12"/></svg>';
 const UP = '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>', DOWN = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
 const lvl = r => r <= 0 ? "var(--line)" : `color-mix(in srgb, var(--acc) ${Math.round(25 + r * 75)}%, var(--line))`;
+/* the past year, as whole weeks: this one and the 52 before it */
+const yearStart = () => { const t = today(); return add(t, -parse(t).getDay() - 7 * 52); };
+const dayName = memo(k => fmt(k, { month: "short", day: "numeric", year: "numeric" }));
 const heat = (id, sel) => {
-  const t = today(), end = add(t, 6 - parse(t).getDay()), start = add(end, -7 * 17 + 1); let h = "";
-  for (let k = start; k <= end; k = add(k, 1)) {
-    let r = 0, tip;
+  const t = today(), start = yearStart(); let h = "", months = "";
+  for (let i = 0; i < 53 * 7; i++) {
+    const k = add(start, i), week = Math.floor(i / 7); let r = 0, tip;
+    /* a month is named over the week its first day falls in, if there is room */
+    if (+k.slice(8) === 1 && week < 51) months += `<span style="grid-column:${week + 1}/span 3">${fmt(k, { month: "short" })}</span>`;
+    if (k > t) continue;
     if (id) { r = done(k, id) ? 1 : 0; tip = r ? "Done" : "Not done"; }
     else { const s = dayStats(k); r = dayShare(s); tip = `${s.n} of ${s.of} done, ${money(s.got)}`; }
-    h += `<button type="button" data-day="${k}" class="${k > t ? "fut" : ""}${sel && k === day ? " sel" : ""}" style="background:${lvl(r)}" title="${fmt(k, { month: "short", day: "numeric" })}: ${tip}" aria-label="${fmt(k, { month: "short", day: "numeric" })}: ${tip}"></button>`;
+    const label = `${dayName(k)}: ${tip}`;
+    h += `<button type="button" data-day="${k}"${sel && k === day ? ` class="sel"` : ""} style="background:${lvl(r)}" title="${label}" aria-label="${label}"></button>`;
   }
-  return `<div class="hm">${h}</div><div class="hmk"><span>${fmt(start, { month: "short", day: "numeric" })}</span><span>Today</span></div>`;
+  return `<div class="hms"><div class="hm">${h}</div><div class="hmm">${months}</div></div>`;
 };
-const CHARTS = [["week", "By Week"], ["sum", "Cumulative"]];
-const weeks = () => {
-  const t = today(), end = add(t, 6 - parse(t).getDay()), W = [];
-  for (let w = 11; w >= 0; w--) { let s = 0; for (let i = 0; i < 7; i++) { const k = add(end, -w * 7 - i); if (k <= t) s += dayStats(k).got; } W.push(s); }
-  /* the running total starts from what was earned before these weeks */
-  if (chart === "sum") { let n = earned() - W.reduce((a, b) => a + b, 0); W.forEach((v, i) => { W[i] = n += v; }); }
-  const mx = Math.max(...W, 1);
-  return `<div class="wk">${W.map(v => `<i class="${v ? "" : "z"}" style="height:${v / mx * 100}%" title="${money(v)}"></i>`).join("")}</div><div class="hmk"><span>12 weeks ago</span><span>This week</span></div>`;
+/* one bar per week over the past year. The running total covers everything instead, by month once there is more than a year of it. */
+const earnings = all => {
+  const t = today(), week = k => add(k, -parse(k).getDay()), days = Object.keys(S.log).filter(k => k <= t && S.log[k].length).sort(), first = days[0] || t;
+  const year = yearStart(), weekly = !all || first >= year, slot = weekly ? week : k => k.slice(0, 7), sums = {};
+  /* at least 12 bars, so the first ones are not huge */
+  const from = !all ? year : weekly ? [week(first), add(week(t), -77)].sort()[0] : first;
+  for (let k = from; k <= t; k = add(k, 1)) sums[slot(k)] = 0;
+  days.filter(k => k >= from).forEach(k => { S.habits.forEach(h => { sums[slot(k)] += earnedOn(h, k); }); });
+  return { sums: Object.values(sums), from: fmt(from, { month: "short", year: "numeric" }), unit: weekly ? "week" : "month" };
+};
+const earnedHtml = () => {
+  const all = chart === "sum", e = earnings(all), total = e.sums.reduce((a, b) => a + b, 0); let n = 0;
+  const bars = all ? e.sums.map(v => n += v) : e.sums, top = Math.max(...bars) || 1;
+  return `<section class="card"><div class="sh"><h2>Earned</h2><span class="total">${money(total)} ${all ? "all time" : "past year"}</span></div>${pick("chart", "Chart", [["by", "By Week"], ["sum", "Cumulative"]], chart)}
+  <div class="wk${bars.length > 26 ? " thin" : ""}">${bars.map(v => `<i class="${v ? "" : "z"}" style="height:${v / top * 100}%" title="${money(v)}"></i>`).join("")}</div><div class="hmk"><span>${e.from}</span><span>This ${e.unit}</span></div></section>`;
 };
 
 /* ---------- tree ---------- */
@@ -259,7 +275,7 @@ const treeHtml = () => {
   const parts = groups(true).map(g => { const hs = all.filter(h => h.groupId === g.id); return { g, hs, list: hs.filter(keep) }; })
     .filter(p => none ? p.list.length : p.hs.length || !p.g.archived);
   if (!parts.length && none && S.groups.length) return `<div class="empty"><p>${none}</p></div>`;
-  if (!parts.length) return `<div class="empty"><p>No habits yet. What you add stays on this device.</p><div class="btns"><button class="btn" type="button" data-a="backup">Import Backup</button><button class="btn p" type="button" data-a="newhabit">Add Habit</button></div></div>`;
+  if (!parts.length) return `<div class="empty"><p>No habits yet. What you add stays on this device.</p><div class="btns"><button class="btn" type="button" data-a="settings">Import Backup</button><button class="btn p" type="button" data-a="newhabit">Add Habit</button></div></div>`;
   /* wide: a parent sits on its first child's row with its label above. narrow: a parent has its own row, children below. */
   let y = w ? 8 : 48, edges = "", nodes = "";
   const rootY = () => w ? parts[0].y : 24;
@@ -319,11 +335,13 @@ const closeTo = (h, k) => daysLeft(h, k) <= (isOkr(h) ? 7 : SOON[cadence(h)]);
 const dueSoon = (h, k) => closeTo(h, k) && !(isOkr(h) ? complete(h, k) : donePeriod(h, k));
 /* the same, but an item finished on day k stays in view, so a check can be undone */
 const nearDue = (h, k) => { if (!closeTo(h, k)) return false; if (isOkr(h)) return !complete(h, add(k, -1)); const at = donePeriod(h, k); return !at || at === k; };
+/* the Today card shows one kind of item at a time, named like the bars above it */
+const KINDS = { day: ["Day", isDaily], month: ["Month", h => !isOkr(h) && !isDaily(h)], projects: ["Projects", isOkr] };
 const todayHtml = () => {
-  const on = habitsOn(day), byTree = hs => groups(true).flatMap(g => branches(hs.filter(h => h.groupId === g.id)).flatMap(b => b.hs));
+  const on = habitsOn(day), hs = on.filter(KINDS[kind][1]);
   if (!on.length) return "";
-  const list = [...byTree(on.filter(isDaily)), ...byTree(on.filter(h => !isDaily(h) && nearDue(h, day)))];
-  return `<section class="card oth" id="today"><h2>${day === today() ? "Today" : fmt(day, { weekday: "long" })}</h2>${list.length ? `<ul class="ml">${list.map(itemRow).join("")}</ul>` : `<p class="tip">Nothing due.</p>`}</section>`;
+  const list = groups(true).flatMap(g => branches(hs.filter(h => h.groupId === g.id)).flatMap(b => b.hs)); /* the tree's order */
+  return `<section class="card oth" id="today"><h2>${day === today() ? "Today" : fmt(day, { weekday: "long" })}</h2>${pick("kind", "Show", Object.entries(KINDS).map(([k, x]) => [k, x[0]]), kind)}${list.length ? `<ul class="ml">${list.map(itemRow).join("")}</ul>` : `<p class="tip">Nothing active.</p>`}</section>`;
 };
 const othersOn = k => habitsOn(k).filter(h => !isDaily(h)).sort((a, b) => isOkr(a) - isOkr(b) || ORDER.indexOf(cadence(a)) - ORDER.indexOf(cadence(b)));
 /* one item with its check mark, in the Today list and the month and projects lists */
@@ -337,6 +355,7 @@ const render = () => {
   const kept = keptStats(day), proj = projectStats(day), ever = h => !h.spans || h.spans.length, repeats = S.habits.some(h => !isOkr(h) && !isDaily(h) && ever(h)), projects = S.habits.some(h => isOkr(h) && ever(h));
   const paid = S.habits.some(h => h.bonus || h.value), others = othersOn(day), waiting = others.filter(h => !isOkr(h) && !donePeriod(h, day)).length, soon = okr => others.filter(h => isOkr(h) === okr && dueSoon(h, day)).length;
   const link = (label, action, note) => `<button class="lk" type="button" data-a="${action}">${label}${note ? ` · ${note}` : ""}${RIGHT}</button>`;
+  const grid = $(".col .hms"), at = grid ? grid.scrollLeft : 0;
   app.innerHTML = `<div class="col">
   ${starter ? `<section class="card"><p class="tip">${esc(starter.title || "Your plan")} is ready to replace the sample.</p><div class="btns"><button class="btn p" type="button" data-a="starter">Load ${esc(starter.title || "Plan")}</button></div></section>` : ""}
   <section class="card top-card">
@@ -353,9 +372,10 @@ const render = () => {
   </section>
   ${todayHtml()}
   ${S.groups.length ? `<section class="card"><div class="sh"><h2>Activity</h2><span>${streak()} day streak</span></div>${heat(null, true)}</section>
-  <section class="card"><div class="sh"><h2>Earned</h2><span class="total">${money(earned())} total</span></div>${pick("chart", "Chart", CHARTS, chart)}${weeks()}</section>` : ""}
+  ${earnedHtml()}` : ""}
   <section class="card tc">${S.groups.length ? pick("filter", "Show", Object.entries(FILTERS).map(([k, f]) => [k, f[0]]), filter) : ""}${treeHtml()}${S.groups.length ? KEY_HTML : ""}</section></div>
-  ${wide.matches ? `<aside class="card" id="panel">${panelHtml()}</aside>` : ""}`;
+  ${wide.matches && sel.type !== "root" ? `<aside class="card" id="panel">${panelHtml()}</aside>` : ""}`;
+  if (at) $(".col .hms").scrollLeft = at;
 };
 
 /* ---------- node panel: beside the tree on a wide screen, a sheet on a phone ---------- */
@@ -376,10 +396,10 @@ const short = k => fmt(k, { month: "short", day: "numeric" });
 const kids = list => `<ul class="ml">${list.map(([attr, name, sub, st]) => `<li><button class="kid" type="button" ${attr}>${dot(st)}<span>${esc(name)}</span><span class="sub">${sub}</span></button></li>`).join("")}</ul>`;
 const rootPanel = () => {
   const all = shownOn(day);
-  return `<div class="shd"><h2>${esc(S.title || "Habits")}</h2>${wide.matches ? "" : X_BTN}</div>${S.about ? `<p class="tip">${esc(S.about)}</p>` : ""}
+  return `<div class="shd"><h2>${esc(S.title || "Habits")}</h2>${X_BTN}</div>${S.about ? `<p class="tip">${esc(S.about)}</p>` : ""}
   ${kids(groups().map(g => { const hs = all.filter(h => h.groupId === g.id); return [`data-g="${g.id}"`, g.name, `${hs.filter(h => activeOn(h, day)).length} of ${hs.length}`, groupStatus(hs)]; }))}`;
 };
-const groupPanel = g => `<div class="shd"><h2>${esc(g.name)}</h2>${wide.matches ? "" : X_BTN}</div>${g.about ? `<p class="tip">${esc(g.about)}</p>` : ""}
+const groupPanel = g => `<div class="shd"><h2>${esc(g.name)}</h2>${X_BTN}</div>${g.about ? `<p class="tip">${esc(g.about)}</p>` : ""}
   ${kids(shownOn(day).filter(h => h.groupId === g.id).sort((a, b) => activeOn(b, day) - activeOn(a, day)).map(h => [`data-h="${h.id}"`, h.name, STATUS[status(h, day)], status(h, day)]))}
   ${g.areas ? `<div class="sec"><dl class="defs">${g.areas.map(a => `<dt>${esc(a.name)}</dt><dd>${esc(a.about || "")}</dd>`).join("")}</dl></div>` : ""}`;
 const countsToward = h => `Counts toward ${fmt(home(h, day) + "-01", { month: "long" })}`;
@@ -409,7 +429,7 @@ const moneyBlock = h => {
 const habitPanel = h => {
   const g = S.groups.find(x => x.id === h.groupId), st = status(h, day), okr = isOkr(h), id = h.id, days = Object.keys(S.log).filter(k => k <= day && done(k, id)).length; /* the panel shows the item as of the day on screen */
   const past = reportDays(id).filter(k => k <= day && report(k, id).note), next = S.habits.find(x => x.follows === id), prev = S.habits.find(x => x.id === h.follows), on = openSpan(h);
-  const lead = `<div class="shd"><h2>${esc(h.name)}</h2>${wide.matches ? "" : X_BTN}</div><p class="st">${dot(st)}${STATUS[st]}<span class="sub">${esc([h.code, g && g.name, h.area].filter(Boolean).join(" · "))}</span></p>${h.about ? `<p class="tip">${esc(h.about)}</p>` : ""}`;
+  const lead = `<div class="shd"><h2>${esc(h.name)}</h2>${X_BTN}</div><p class="st">${dot(st)}${STATUS[st]}<span class="sub">${esc([h.code, g && g.name, h.area].filter(Boolean).join(" · "))}</span></p>${h.about ? `<p class="tip">${esc(h.about)}</p>` : ""}`;
   return `${lead}
   ${okr && st !== "off" ? taskBlock(h) : ""}
   ${st !== "off" || done(day, id) ? reportForm(h, okr) : ""}
@@ -480,18 +500,13 @@ const manageSheet = keep => {
   ${reordering ? "" : `<div class="btns"><button class="btn" type="button" data-a="newgroup">Add Group</button><button class="btn p" type="button" data-a="newhabit">Add Habit</button></div>
   ${arch.length || gs.length > live.length ? `<div class="sec"><h2>Archived</h2><ul class="ml">${gs.filter(g => g.archived).map(g => `<li class="ar"><span>${esc(g.name)} <span class="sub">group</span></span><button class="lk" type="button" data-unarch="${g.id}" data-kind="group">Restore</button></li>`).join("")}${arch.map(h => `<li class="ar"><span>${esc(h.name)}</span><button class="lk" type="button" data-unarch="${h.id}" data-kind="habit">Restore</button></li>`).join("")}</ul></div>` : ""}`}`, keep);
 };
-const backupSheet = () => {
-  open = { type: "backup" };
-  show(`<div class="shd"><h2>Backup</h2>${X_BTN}</div>
-  <p class="tip">Your data is stored only on this device. Send yourself a backup now and then.</p>
-  ${canShare() ? `<div class="btns"><button class="btn p" type="button" data-a="share">Share Backup</button></div>` : ""}
-  <div class="btns"><button class="btn" type="button" data-a="export">${framed ? "Copy Backup" : "Export Backup"}</button><button class="btn" type="button" data-a="import">Import Backup</button></div>
-  <input type="file" id="imp" accept=".json,.txt,application/json,text/plain" hidden>`);
-};
 const settingsSheet = () => {
   open = { type: "settings" };
   show(`<div class="shd"><h2>Settings</h2>${X_BTN}</div>
-  <h3>Appearance</h3>${pick("theme", "Appearance", [["", "Auto"], ["light", "Light"], ["dark", "Dark"]], pref("theme") || "")}
+  <p class="tip">Your data is stored only on this device. Send yourself a backup now and then.</p>
+  ${canShare() ? `<div class="btns"><button class="btn p" type="button" data-a="share">Share Backup</button></div>` : ""}
+  <div class="btns"><button class="btn" type="button" data-a="export">${framed ? "Copy Backup" : "Export Backup"}</button><button class="btn" type="button" data-a="import">Import Backup</button></div>
+  <input type="file" id="imp" accept=".json,.txt,application/json,text/plain" hidden>
   ${localStorage.getItem(BAD) ? `<div class="sec"><p style="margin:0 0 var(--s2)">Some saved data could not be read. It was set aside, not erased.</p><div class="btns" style="margin-top:0"><button class="btn" type="button" data-a="getbad">Download Unreadable Data</button></div></div>` : ""}
   <div class="sec">${S.sample ? `<p style="margin:0 0 var(--s2)">The app started with sample habits and history.</p><div class="btns" style="margin-top:0"><button class="btn w" type="button" data-a="clearsample">Clear Sample Data</button></div>` : `<div class="btns" style="margin-top:0"><button class="btn w" type="button" data-a="reset">Erase All Data</button></div>`}</div>`);
 };
@@ -592,7 +607,7 @@ document.addEventListener("click", e => {
   const d = b.dataset;
   toastBox.hidden = true;
   const at = b.getBoundingClientRect(); tapAt = [at.left + at.width / 2, at.top + at.height / 2];
-  if (d.pick === "theme") { setTheme(d.v); return settingsSheet(); }
+  if (d.pick === "kind") { kind = d.v; return render(); }
   if (d.pick === "chart") { chart = d.v; pref("chart", chart); return render(); }
   /* the page keeps its height, so a shorter tree does not pull the buttons away */
   if (d.pick === "filter") { filter = d.v; app.style.minHeight = filter === "all" ? "" : `${app.offsetHeight}px`; return render(); }
@@ -617,7 +632,7 @@ document.addEventListener("click", e => {
   switch (d.a) {
     case "yes": { const f = onYes; onYes = null; dialog.close(); if (f) f(); return; }
     case "no": return dialog.close();
-    case "close": return close();
+    case "close": return b.closest("#panel") ? select("root") : close();
     case "manage": reordering = false; return manageSheet();
     case "reorder": reordering = !reordering; return manageSheet();
     case "settings": return settingsSheet();
@@ -626,8 +641,7 @@ document.addEventListener("click", e => {
     case "projects": return othersSheet(true);
     case "newhabit": return formSheet("habit");
     case "newgroup": return formSheet("group");
-    case "backup": return backupSheet();
-    case "theme": return setTheme((root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark" ? "light" : "dark");
+    case "theme": { const device = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light", next = (root.dataset.theme || device) === "dark" ? "light" : "dark"; return setTheme(next === device ? "" : next); } /* back to the device's own look means following it again */
     case "unlock": unlocked = day; return refresh();
     case "lock": unlocked = null; return refresh();
     case "today": day = today(); unlocked = null; return render();
@@ -683,7 +697,7 @@ document.addEventListener("submit", e => {
   save(); render();
   if (kind === "group" || back === "manage") manageSheet(); else select(sel.type, sel.id);
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && !sheet.hidden && !dialog.open) close(); });
+document.addEventListener("keydown", e => { if (e.key !== "Escape" || dialog.open) return; if (!sheet.hidden) close(); else if ($("#panel")) select("root"); });
 /* move to the new day at midnight, or on return to the app. An unsaved note keeps its day open so it can still be saved. */
 const newDay = () => {
   const t = today(); if (t === lastToday) return;

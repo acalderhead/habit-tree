@@ -83,7 +83,7 @@ class App:
         self.click("[type=submit]", "[data-a=close]")
 
     def import_file(self, content):
-        self.click("[data-a=backup]")
+        self.click("[data-a=settings]")
         self.page.set_input_files("#imp", files=[{"name": "b.json", "mimeType": "application/json", "buffer": content}])
         self.page.wait_for_timeout(300)
 
@@ -96,11 +96,11 @@ class App:
 def test_value_change_keeps_past(new_app, server):
     app = new_app(json.dumps(sample_state()))
     app.set_value("h1", 5)
-    assert app.total() == "$8.00 total"
+    assert app.total() == "$8.00 past year"
     app.click("[data-t=h1]")
-    assert app.total() == "$13.00 total"
+    assert app.total() == "$13.00 past year"
     app.set_value("h1", 4)
-    assert app.total() == "$12.00 total"
+    assert app.total() == "$12.00 past year"
     assert app.stored()["habits"][0]["past"] == [{"to": day(-1), "value": 2}]
     app.click("[data-go='-1']")
     assert app.earned()[:2] == ["2 of 2 Day", "$3.00 of $3.00 Day"]
@@ -117,7 +117,7 @@ def test_past_day_is_locked(new_app, server):
 def test_archived_habit_stays_in_past(new_app, server):
     app = new_app(json.dumps(sample_state()))
     app.click("[data-h=h2]", "[data-edit=h2]", "[data-arch=h2]", "[data-a=yes]", "[data-a=close]")
-    assert app.names() == ["Walk"] and app.total() == "$8.00 total"
+    assert app.names() == ["Walk"] and app.total() == "$8.00 past year"
     app.click("[data-go='-1']")
     assert app.names() == ["Walk", "Read"]
 
@@ -140,7 +140,7 @@ def test_bad_import_changes_nothing(new_app, server):
 
 def test_backup_round_trip(new_app, server):
     source = new_app(json.dumps(sample_state()))
-    source.click("[data-a=backup]")
+    source.click("[data-a=settings]")
     target = new_app()
     target.import_file(source.download("[data-a=export]"))
     target.click("[data-a=yes]")
@@ -153,7 +153,7 @@ def test_share_backup(new_app, server):
         navigator.canShare = d => d.files.length === 1;
         navigator.share = async d => { window.shared = [d.files[0].name, await d.files[0].text()]; if (window.fail) throw new DOMException("", window.fail); };
     }""")
-    app.click("[data-a=backup]", "[data-a=share]")
+    app.click("[data-a=settings]", "[data-a=share]")
     app.page.wait_for_function("window.shared")
     name, text = app.page.evaluate("window.shared")
     assert name == f"habits-{day(0)}.txt"
@@ -173,7 +173,7 @@ def test_share_backup(new_app, server):
 def test_share_is_hidden_when_unsupported(new_app, server):
     app = new_app(json.dumps(sample_state()))
     app.page.evaluate("navigator.canShare = undefined")
-    app.click("[data-a=backup]")
+    app.click("[data-a=settings]")
     assert app.page.locator("[data-a=share]").count() == 0 and app.page.locator("[data-a=export]").count() == 1
 
 
@@ -223,14 +223,14 @@ def test_bonus_pays_a_daily_rate_up_to_the_cap(new_app, server):
     # 50 / (90% of 31 days) is 1.79 a day; 28 days reach the full amount and a perfect month pays no more
     for count, total in [(1, "$1.79"), (20, "$35.84"), (27, "$48.39"), (28, "$50.00"), (31, "$50.00")]:
         app = new_app(json.dumps(plan(december(count), **bonus(50, pct=90))), now=MONTH_END)
-        assert app.total() == f"{total} total", (count, app.total())
+        assert app.total() == f"{total} past year", (count, app.total())
     app = new_app(json.dumps(plan(december(25), **bonus(30, days=20))), now=MONTH_END)
-    assert app.total() == "$30.00 total"
+    assert app.total() == "$30.00 past year"
 
 
 def test_bonus_counts_a_week_once(new_app, server):
     app = new_app(json.dumps(plan(["2026-12-07", "2026-12-08"], cadence="weekly", **bonus(20, days=4))), now=MONTH_END)
-    assert app.total() == "$5.00 total"
+    assert app.total() == "$5.00 past year"
 
 
 def test_bonus_change_keeps_past_months(new_app, server):
@@ -238,7 +238,7 @@ def test_bonus_change_keeps_past_months(new_app, server):
     app.click("[data-h=h1]", "[data-edit=h1]")
     app.page.fill("[name=amount]", "100")
     app.click("[type=submit]", "[data-a=close]")
-    assert app.total() == "$35.84 total"
+    assert app.total() == "$35.84 past year"
     assert app.stored()["habits"][0]["bonus"] == {"2026-12": {"amount": 50, "pct": 90}, "2027-01": {"amount": 100, "pct": 90}}
 
 
@@ -320,10 +320,14 @@ def test_today_list(new_app, server):
     app = new_app(json.dumps(state), now="2026-12-24T12:00:00")
     rows = lambda: [" ".join(x.split()) for x in app.page.locator("#today li").all_inner_texts()]
     name = base["name"]
-    assert rows() == [name, "Movie 2 days left", "Book 2 days left"]
-    app.click("#today [data-t=h1]", "#today [data-t=w1]")
-    assert rows() == [name, "Movie Done on this day", "Book 2 days left"]  # still there, so it can be undone
+    assert rows() == [name]
+    app.click("#today [data-v=month]")
+    assert rows() == ["Movie 2 days left", "Budget 7 days left"]
+    app.click("#today [data-t=w1]")
+    assert rows() == ["Movie Done on this day", "Budget 7 days left"]  # still there, so it can be undone
     assert app.page.locator(".tree [data-t=w1]").get_attribute("aria-pressed") == "true"
+    app.click("#today [data-v=projects]")
+    assert rows() == ["Book 2 days left"]
     assert app.page.locator(".card").last.locator(".tree").count() == 1  # the tree is last
 
 
@@ -334,7 +338,7 @@ def test_filter_theme_and_chart(new_app, server):
     app = new_app(json.dumps(state), now="2026-12-24T12:00:00")
     page = app.page
     theme = lambda: page.evaluate("[document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor]")
-    app.click("[data-v=soon]")
+    app.click(".tc [data-v=soon]")
     assert app.names() == ["Book"]
     app.click("[data-v=active]")
     assert "Later" not in app.names() and len(app.names()) == 2
@@ -346,7 +350,7 @@ def test_filter_theme_and_chart(new_app, server):
     page.reload()
     assert theme()[0] == "dark" and page.locator("[data-v=sum]").get_attribute("aria-pressed") == "true"
     assert "theme" not in json.dumps(app.stored())
-    app.click("[data-a=settings]", "#sheet [data-v='']")
+    app.click("[data-a=theme]")  # back to the device's own look, so it follows the device again
     page.reload()
     assert theme() == [None, "rgb(246, 247, 249)"]
 
@@ -485,7 +489,7 @@ def test_a_week_counts_toward_the_month_with_most_of_it(new_app, server):
     assert count().startswith("1 of 5") and app.earned()[3] == "$4.00 of $20.00 December"
     app.click("[data-go='-1']")  # December 30 stays as it was
     assert count().startswith("0 of 5")
-    assert app.total() == "$4.00 total"
+    assert app.total() == "$4.00 past year"
 
 
 def test_daily_bar_is_segmented(new_app, server):
@@ -524,7 +528,7 @@ def test_sheets_stay_clear_of_the_keyboard(new_app, server):
     app = new_app(json.dumps(sample_state()))
     page, sheet = app.page, app.page.locator("#sheet")
     box = lambda item: page.locator(item).last.bounding_box()
-    for opener in ["[data-a=calendar]", "[data-a=manage]", "[data-a=backup]", "[data-a=settings]", "[data-h=h1]"]:
+    for opener in ["[data-a=calendar]", "[data-a=manage]", "[data-a=settings]", "[data-h=h1]"]:
         app.click(opener)
         page.wait_for_timeout(300)
         assert sheet.bounding_box()["y"] == 0, opener
@@ -632,11 +636,42 @@ def test_tree_groups_by_cadence(new_app, server):
     assert rows()[-1] == "Milestones 0 of 1 done"
 
 
+def test_past_year_and_all_time(new_app, server):
+    def open_with(first):
+        state = sample_state()
+        state["log"] = {day: ["h1"] for day in [first, "2026-12-20"]}
+        for habit in state["habits"]:
+            habit["created"] = first
+        return new_app(json.dumps(state), now="2026-12-23T12:00:00")
+
+    def chart(app):
+        return app.page.locator(".wk i").count(), app.page.locator(".wk + .hmk").inner_text().split("\n")[0], app.total()
+
+    app = open_with("2025-03-10")
+    assert chart(app) == (53, "Dec 2025", "$2.00 past year")
+    app.click("[data-v=sum]")
+    assert chart(app) == (22, "Mar 2025", "$4.00 all time")  # by month
+    assert app.page.locator(".wk i").last.get_attribute("title") == "$4.00"
+    days = app.page.locator(".hm button")
+    assert (days.first.get_attribute("data-day"), days.last.get_attribute("data-day")) == ("2025-12-21", "2026-12-23")
+    grid = "document.querySelector('.hms')"
+    assert days.last.bounding_box()["x"] < 375  # opens on this week
+    app.page.evaluate(f"{grid}.scrollLeft = -300")
+    app.click(".tree [data-t=h1]")
+    assert app.page.evaluate(f"{grid}.scrollLeft") == -300  # a check does not move it
+    app = open_with("2026-08-03")
+    app.click("[data-v=sum]")
+    assert chart(app) == (21, "Aug 2026", "$4.00 all time")  # by week
+
+
 def test_wide_screen_uses_a_side_panel(new_app, server):
     app = new_app(json.dumps(sample_state()), width=1200)
+    assert app.page.locator("#panel").count() == 0  # nothing open, so no panel
     app.click("[data-h=h2]")
     assert app.page.locator("#panel h2").inner_text() == "Read"
     assert app.page.locator("#sheet").is_hidden()
+    app.click("#panel [data-a=close]")
+    assert app.page.locator("#panel").count() == 0
 
 
 def test_version_numbers_match(new_app, server):

@@ -72,10 +72,12 @@ The service worker registers on https only. Local runs do not use it unless a te
 ## Design rules
 
 - Page order: progress card, Today, Activity, Earned, tree. The page is one scroll, with no separate views.
-- Today lists the daily habits, then anything due soon, both in the tree's order. An item finished that day stays listed.
-- The icons along the top are Manage, light or dark, Backup, and Settings, in that order. Adding an item is inside Manage.
-- The theme and the chart choice are saved in `habitTree.theme` and `habitTree.chart`, never in a backup. Without a theme, the app follows the device.
-- `pick()` draws every row of choices: the tree's filter, the chart, and the theme. The tree opens on All.
+- Today shows one kind at a time: Day, Month (longer cadences), or Projects, in the tree's order. It opens on Day.
+- The icons along the top are Manage, light or dark, and Settings, in that order. Adding an item is inside Manage. Backups are inside Settings.
+- The theme and the chart choice are saved in `habitTree.theme` and `habitTree.chart`, never in a backup. Without a theme, the app follows the device. Only the icon changes it, and switching back to the device's own look follows the device again.
+- Activity and Earned by week cover the past year: this week and the 52 before it. Activity scrolls sideways on a phone and opens on this week. The cumulative chart covers all time, by week in the first year, then by month.
+- Every tap redraws the page, so keep it fast with years of history. Date math is remembered with `memo()`.
+- `pick()` draws every row of choices: the Today card, the chart, and the tree's filter. The tree opens on All.
 - The top card keeps the same height on every day. Add no row that depends on the day.
 - The card has five bars: daily habits done today, money today, longer cadences kept this month, projects (OKRs) finished, and money this month.
 - A week, 2 weeks, or month counts once, toward the month that holds most of its days (`home()`), and stays open until it ends. Money follows the same rule.
@@ -90,7 +92,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 - The tree has four levels: plan, group, cadence, item. Cadence rows count what is done in the current period. Inactive items sit last, in their own row.
 - Text links are muted and plain. Underline only links inside a sentence or message.
 - In the tree, circles are KPIs, diamonds are OKRs, color is status, a filled node is done, and small gray nodes are inactive.
-- Below 960 px, the tree is indented and nodes open in the sheet. From 960 px, it runs left to right and nodes open in the side panel.
+- Below 960 px, the tree is indented and nodes open in the sheet. From 960 px, it runs left to right and nodes open in a side panel, which is there only while something is open.
 
 - Type sizes: 13, 15, 17, 22 px. Form inputs are 16 px.
 - Spacing: the `--s1` to `--s5` variables only.

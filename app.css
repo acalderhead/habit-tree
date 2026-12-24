@@ -86,18 +86,22 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .pick{display:flex;gap:2px;padding:2px;margin-bottom:var(--s3);border-radius:10px;background:var(--bg)}
 .pick button{flex:1;min-height:40px;border:1px solid transparent;border-radius:8px;padding:0 var(--s1);background:none;color:var(--mute);font-size:13px;white-space:nowrap;cursor:pointer}
 .pick [aria-pressed=true]{background:var(--card);border-color:var(--line);color:var(--ink)}
-h3+.pick{margin-top:var(--s2)}
 /* heatmap + bars */
 .sh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:var(--s3)}
 .sh span{color:var(--mute);font-size:13px}
-.hm{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);gap:3px}
+/* a year is wider than a phone, so it scrolls. Right to left makes it open on this week. */
+.hms{overflow-x:auto;direction:rtl;margin:0 -2px;padding:2px}
+.hm,.hmm{direction:ltr;display:grid;grid-template-columns:repeat(53,minmax(15px,1fr));gap:3px;min-width:max-content}
+.hm{grid-auto-flow:column;grid-template-rows:repeat(7,1fr)}
+.hmm{margin-top:var(--s2);color:var(--mute);font-size:13px;line-height:1.2}
+.hmm span{grid-row:1;white-space:nowrap}
 .hm button{aspect-ratio:1;border:0;border-radius:3px;padding:0;background:var(--line);cursor:pointer}
-.hm button.fut{visibility:hidden}
 .hm button.sel{outline:1.5px solid var(--ink);outline-offset:1px}
 .hmk{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;margin-top:var(--s2)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:var(--s2) var(--s4);margin:0;font-size:15px}
 .kv dt{color:var(--mute)}.kv dd{margin:0;text-align:end}
 .wk{display:flex;align-items:flex-end;gap:4px;height:72px}
+.wk.thin{gap:1px}
 .wk i{flex:1;background:var(--acc);border-radius:2px 2px 0 0;min-height:2px;opacity:.85}
 .wk i.z{background:var(--line);opacity:1}
 /* sheet */
@@ -135,7 +139,9 @@ label.f input,label.f select{display:block;width:100%;margin-top:var(--s1);font:
 .cal .now{box-shadow:inset 0 0 0 1.5px var(--mute)}
 .cal .sel{box-shadow:inset 0 0 0 2px var(--ink)}
 .oth h3{margin:var(--s4) 0 0;font-size:13px;color:var(--mute)}.oth h3:first-child{margin-top:0}
-#today h2{margin-bottom:var(--s1)}
+#today h2{margin-bottom:var(--s3)}
+#today .pick{margin-bottom:var(--s1)}
+#today .tip{margin:var(--s3) 0 0}
 .oth .ml li{border:0}
 .oth .sub{white-space:nowrap}
 .oth .due{color:var(--ink)}
@@ -179,11 +185,12 @@ form[data-kind=okr] .kpi,form[data-kind=kpi] .okr{display:none}
 #ask{max-width:360px;width:calc(100% - 2*var(--s4));border:1px solid var(--line);border-radius:14px;padding:var(--s4);background:var(--card);color:var(--ink)}
 #ask p{margin:0}
 #ask::backdrop{background:rgb(0 0 0/.35)}
-/* wide: tree on the left, node panel on the right */
+/* wide: the page takes the full width, and gives up the right side while an item is open */
 @media(min-width:960px){
 .top,main{max-width:1120px}
-main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:var(--s4);align-items:start}
+/* fixed squares, so opening the panel does not change the card's height and move the tree */
+.col .hm,.col .hmm{grid-template-columns:repeat(53,16.9px)}
+main:has(#panel){display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:var(--s4);align-items:start}
 #panel{position:sticky;top:var(--s4);max-height:calc(100vh - 2*var(--s4));overflow-y:auto}
-.col .hm,.col .hm+.hmk{max-width:560px}
 }
 @media(prefers-reduced-motion:reduce){*,*::after{transition:none!important;animation:none!important}}
