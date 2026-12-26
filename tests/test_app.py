@@ -222,7 +222,7 @@ def test_share_backup(new_app, server):
     assert app.page.locator("#ask").is_hidden()
     app.page.evaluate("window.fail = 'NotAllowedError'")
     app.click("[data-a=share]")
-    assert "Use Export instead" in app.page.locator("#ask p").inner_text()
+    assert "Use Export Backup instead" in app.page.locator("#ask p").inner_text()
     target = new_app()
     target.import_file(text.encode())
     target.click("[data-a=yes]")
@@ -1548,12 +1548,15 @@ def test_undo_import(new_app, server):
     app.click("[data-tab=settings]")
     assert app.page.locator("[data-a=undo]").count() == 0
     app.import_file(json.dumps(other).encode())
-    app.click("[data-a=yes]", "[data-t=h1]", "[data-tab=settings]", "[data-a=undo]")
+    app.click("[data-a=yes]", "[data-t=h1]", "[data-tab=settings]")
+    used = lambda: app.page.locator("[data-a=import] .m").inner_text()
+    assert used() and app.page.locator("[data-a=export] .m").inner_text() == ""
+    app.click("[data-a=undo]")
     assert "will be removed" in app.page.locator("#ask p").inner_text()
     app.click("[data-a=yes]")
     assert app.stored() == before
     app.click("[data-tab=settings]")
-    assert app.page.locator("[data-a=undo]").count() == 0 and "No backup yet" in app.page.locator("#app").inner_text()
+    assert app.page.locator("[data-a=undo]").count() == 0 and used() == ""
 
 
 def test_undo_import_lasts_three_days(new_app, server):
@@ -1573,6 +1576,12 @@ def test_erase_removes_the_import_copy(new_app, server):
     app.import_file(json.dumps({**sample_state(), "log": {}}).encode())
     app.click("[data-a=yes]", "[data-tab=settings]", "[data-a=reset]", "[data-a=yes]")
     assert len(app.stored()["habits"]) == 2 and "can't be undone" in app.page.locator("#ask p").inner_text()  # asks twice
+    sure = app.page.locator("#ask [data-a=yes]")
+    assert sure.is_disabled() and sure.inner_text() == "Wait 3"
+    app.page.wait_for_timeout(2500)
+    assert sure.is_disabled() and sure.inner_text() == "Wait 1"
+    app.page.wait_for_timeout(800)
+    assert sure.is_enabled() and sure.inner_text() == "Erase Everything"
     app.click("[data-a=yes]")
     assert app.stored()["habits"] == [] and app.page.evaluate("localStorage.getItem('habitTree.undo')") is None
 
@@ -1631,19 +1640,21 @@ def test_preview_saves_files(new_app, server):
     page.evaluate("document.body.innerHTML = '<iframe id=fr src=./ style=\"width:375px;height:800px\"></iframe>'")
     frame = page.frame_locator("#fr")
     frame.locator("[data-tab=settings]").click()
-    assert frame.locator("[data-a=export]").inner_text().strip() == "Export"
+    assert frame.locator("[data-a=export]").inner_text().strip() == "Export Backup"
     page.evaluate("top.fail = 'declined'")
     frame.locator("[data-a=export]").click()
     page.wait_for_timeout(100)
-    assert frame.locator("#ask").is_hidden() and "No backup yet" in frame.locator("#app").inner_text()
+    assert frame.locator("#ask").is_hidden() and frame.locator("[data-a=export] .m").inner_text() == ""  # not saved, so not used
     page.evaluate("top.fail = ''")
     frame.locator("[data-a=export]").click()
     page.wait_for_function("top.saved")
     name, text = page.evaluate("top.saved")
     assert name == f"habits-{day(0)}.json" and json.loads(text) == sample_state()
-    assert "Last backup" in frame.locator("#app").inner_text()
+    today = page.evaluate("new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })")
+    assert frame.locator("[data-a=export] .m").inner_text() == today and frame.locator("[data-a=csv] .m").inner_text() == ""
     frame.locator("[data-a=csv]").click()
     page.wait_for_function("top.saved[0].endsWith('.csv')")
+    assert frame.locator("[data-a=csv] .m").inner_text() == today
     assert page.evaluate("top.saved[1]").startswith("\ufeffDate,Group,Item")
 
 

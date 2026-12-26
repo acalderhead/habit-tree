@@ -1,6 +1,6 @@
 /* Habit Investor: all data lives in this browser's localStorage under one key. */
 (() => {
-const KEY = "habitTree.v1", VERSION = 26; /* the same number as in sw.js */
+const KEY = "habitTree.v1", VERSION = 27; /* the same number as in sw.js */
 const $ = s => document.querySelector(s);
 const app = $("#app"), sheet = $("#sheet"), scrim = $("#scrim"), dialog = $("#ask");
 const framed = self !== top; /* a claude.ai preview blocks browser dialogs, and saves files its own way */
@@ -599,10 +599,11 @@ const progressTab = () => {
 };
 /* a setting that is on or off */
 const flip = (name, label, on, note = "") => `<button type="button" class="r two${note ? " W" : ""}" role="checkbox" aria-checked="${on}" data-flip="${name}"><span class="nm">${label}${note ? `<small>${note}</small>` : ""}</span>${bx(on)}</button>`;
-/* a row with its actions at the right */
-const acts = (name, list) => `<div class="r two"><span>${name}</span><span class="acts">${list.filter(Boolean).map(([a, label]) => `<button class="lk" type="button" data-a="${a}" aria-label="${label} ${name}">${label}</button>`).join("")}</span></div>`;
+/* the day each export or import was last used, kept on this device */
+const markUse = action => pref(`last-${action}`, today());
+const lastUse = action => { const k = pref(`last-${action}`); return k ? short(k) : ""; };
 /* a section looks like a group in Punch Card, with lines down to its rows */
-const section = (name, rows, note = "") => `<div class="tree"><div class="g"><h2>${name}</h2><span class="m">${note}</span></div>${Array.isArray(rows) ? `<div class="kids">${rows.filter(Boolean).join("")}</div>` : rows}</div>`;
+const section = (name, rows) => `<div class="tree"><div class="g"><h2>${name}</h2></div>${Array.isArray(rows) ? `<div class="kids">${rows.filter(Boolean).join("")}</div>` : rows}</div>`;
 /* Text sits in a locked field with a pencil, so unlocking it moves nothing. A check, Enter, or any other tap locks it again. */
 let naming = false;
 const settingsTab = () => {
@@ -613,11 +614,12 @@ const settingsTab = () => {
     + section("Notifications", [...reminders().map(([id, label]) => flip(id, label, reminds(id))), flip("cheer", "Celebrations", cheers(), "Completing a day or month shows a message.")])
     + section("Help", [row("How It Works", "guide"), row("About", "about", `Version ${VERSION}`)])
     + section("Your Data", [
-      `<div class="branch">${acts("Backup", [canShare() && ["share", "Share"], ["export", "Export"], ["import", "Import"]])}${old ? `<div class="kids">${row("Undo Last Import", "undo", `Until ${short(add(old.on, UNDO_DAYS))}`)}</div>` : ""}</div>`,
-      acts("Spreadsheet", [["csv", "Export"]]),
+      canShare() && row("Share Backup", "share", lastUse("share")), row("Export Backup", "export", lastUse("export")),
+      `<div class="branch">${row("Import Backup", "import", lastUse("import"))}${old ? `<div class="kids">${row("Undo Last Import", "undo", `Until ${short(add(old.on, UNDO_DAYS))}`)}</div>` : ""}</div>`,
+      row("Export to Spreadsheet", "csv", lastUse("csv")),
       localStorage.getItem(BAD) && `<button class="lnk W" type="button" data-a="getbad"><span class="nm">Download Unreadable Data<small>Some saved data could not be read. It was set aside.</small></span></button>`,
       `<button class="lnk red" type="button" data-a="${S.sample ? "clearsample" : "reset"}">${S.sample ? "Clear Sample Data" : "Erase All Data"}</button>`
-    ], pref("backed") ? `Last backup ${short(pref("backed"))}` : "No backup yet")
+    ])
     + `<input type="file" id="imp" accept=".json,.txt,application/json,text/plain" hidden>`;
 };
 /* which reminders the bell shows, and whether goals are celebrated, kept on this device */
@@ -881,13 +883,13 @@ const noticeSheet = keep => {
 };
 /* after anything that can settle a notification */
 const settle = () => { render(); if (open && open.type === "notices") noticeSheet(true); };
-const backedUp = () => { pref("backed", today()); settle(); };
+const backedUp = action => { markUse(action); pref("backed", today()); settle(); };
 /* ---------- actions ---------- */
 const backup = () => JSON.stringify(S, null, 1);
 /* shared as .txt because some phones refuse to share .json */
 const shareFile = () => new File([backup()], `habits-${today()}.txt`, { type: "text/plain" });
 const canShare = () => { try { return !framed && navigator.canShare({ files: [shareFile()] }); } catch (e) { return false; } };
-const share = () => navigator.share({ files: [shareFile()], title: "Habit Backup" }).then(backedUp).catch(e => { if (e.name !== "AbortError") ask("This device could not share the backup. Use Export instead."); });
+const share = () => navigator.share({ files: [shareFile()], title: "Habit Backup" }).then(() => backedUp("share")).catch(e => { if (e.name !== "AbortError") ask("This device could not share the backup. Use Export Backup instead."); });
 const download = (text, name, then = () => {}, what = "Backup", type = "application/json") => {
   const copy = () => navigator.clipboard.writeText(text).then(() => { then(); ask(`Files can't be saved here, so the ${what.toLowerCase()} was copied. Paste it into a text file to keep it.`); }, () => ask(`The ${what.toLowerCase()} could not be saved here.`));
   if (framed) return saver ? saver.save({ filename: name, data: text }).then(then, e => ["declined", "rate_limited"].includes(e.code) || copy()) : copy();
@@ -926,21 +928,21 @@ const spreadsheet = () => {
 };
 /* a phone opens its share menu, which is the sure way to save a file from an installed app */
 const exportCsv = () => {
-  const text = spreadsheet(), name = `habits-${today()}.csv`, file = new File([text], name, { type: "text/csv" }), save = () => download(text, name, undefined, "Spreadsheet", "text/csv"); let can = false;
+  const text = spreadsheet(), name = `habits-${today()}.csv`, file = new File([text], name, { type: "text/csv" }), used = () => { markUse("csv"); render(); }, save = () => download(text, name, used, "Spreadsheet", "text/csv"); let can = false;
   try { can = !framed && matchMedia("(pointer: coarse)").matches && navigator.canShare({ files: [file] }); } catch (e) {}
-  return can ? navigator.share({ files: [file] }).catch(e => { if (e.name !== "AbortError") save(); }) : save();
+  return can ? navigator.share({ files: [file] }).then(used).catch(e => { if (e.name !== "AbortError") save(); }) : save();
 };
 /* What an import replaced is kept on this device for a few days. */
 const UNDO_DAYS = 3;
 const undoable = () => { try { const x = JSON.parse(pref("undo")); return x && today() <= add(x.on, UNDO_DAYS) && valid(x.data) ? x : null; } catch (e) { return null; } };
 const importData = x => {
-  const go = () => { pref("backed", today()); replaceAll(x); }, some = S.habits.length || Object.keys(S.log).length;
+  const go = () => { pref("backed", today()); markUse("import"); replaceAll(x); }, some = S.habits.length || Object.keys(S.log).length;
   if (!some) return go();
-  pref("undo", ""); pref("undo", JSON.stringify({ on: today(), backed: pref("backed"), data: S }));
+  pref("undo", ""); pref("undo", JSON.stringify({ on: today(), backed: pref("backed"), imported: pref("last-import"), data: S }));
   if (!undoable()) return ask("There isn't room to keep a copy of your current data, so this can't be undone. Replace it anyway?", "Replace", go);
   go(); toast(`Imported. You can undo this in Settings until ${short(add(today(), UNDO_DAYS))}.`);
 };
-const undoImport = () => { const x = undoable(); if (!x) return render(); pref("undo", ""); pref("backed", x.backed || ""); replaceAll(x.data); toast("Import undone."); };
+const undoImport = () => { const x = undoable(); if (!x) return render(); pref("undo", ""); pref("backed", x.backed || ""); pref("last-import", x.imported || ""); replaceAll(x.data); toast("Import undone."); };
 const toastBox = $("#toast"); let toastTimer = 0;
 /* Reaching a goal opens a short congratulations, once: per day for the daily goal, per month for the others. Unchecking and checking again stays quiet. */
 const cheered = () => (pref("cheered") || "").split(" ").filter(Boolean);
@@ -1101,14 +1103,16 @@ document.addEventListener("click", e => {
     case "lock": unlocked = null; return refresh();
     case "today": day = today(); unlocked = null; return render();
     case "share": return share();
-    case "export": return download(backup(), `habits-${today()}.json`, backedUp);
+    case "export": return download(backup(), `habits-${today()}.json`, () => backedUp("export"));
     case "getbad": return download(localStorage.getItem(BAD), `habits-unreadable-${today()}.json`);
     case "import": return $("#imp").click();
     case "starter": return ask("Replace the sample data? This also removes any habits you added and all check-offs.", "Replace", () => replaceAll(starter));
     case "clearsample": return ask("Remove the sample data? This also removes any habits you added and all check-offs.", "Clear", erase, true);
     case "reset": return ask("Erase every habit and all history on this device? Export a backup first if you want one.", "Erase", () => {
       ask("This can't be undone. Erase everything?", "Erase Everything", erase, true);
-      const b = dialog.querySelector(".bad"); b.disabled = true; setTimeout(() => { b.disabled = false; }, 700); /* so a double tap on Erase cannot answer this too */
+      /* three seconds to think before the button works */
+      const b = dialog.querySelector(".bad"), label = b.textContent, count = n => { b.disabled = n > 0; b.textContent = n ? `Wait ${n}` : label; if (n) setTimeout(() => { if (b.isConnected && dialog.open) count(n - 1); }, 1000); };
+      count(3);
     }, true);
   }
 });

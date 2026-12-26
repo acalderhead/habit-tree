@@ -156,7 +156,6 @@ h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sh>span{color:var(--mute);font-size:15px;text-align:right}
 .col>.sh:not(:first-child){margin-top:var(--s4)}
 .col>.sh h2{font-size:17px}
-.acts{display:flex;gap:var(--s4)}
 .settings .lnk{border-bottom:0;min-height:44px}.settings .lnk.W{min-height:62px}
 .settings .bx{justify-self:end;border-radius:4px}.settings [aria-checked=true] .bx{background:var(--ink);color:var(--paper)}
 .ed{display:flex;align-items:center;justify-content:flex-end;gap:var(--s2);min-height:44px}
