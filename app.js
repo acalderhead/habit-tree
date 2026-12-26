@@ -544,17 +544,18 @@ const pastOf = m => {
 const isIdea = h => !h.archived && groupLive(h, today()) && !openSpan(h) && !(isOkr(h) && complete(h, today()));
 const freq = h => isOkr(h) ? "Project" : CADENCE[cadence(h)][0];
 const ideaRow = x => h => { const on = x.hs.includes(h); return `<div class="r"><button type="button" class="nm" data-h="${h.id}">${esc(h.name)}</button><span class="m">${freq(h)}</span><button type="button" class="mk" data-stage="${h.id}" aria-pressed="${on}" aria-label="${esc(h.name)} in ${monthName(x.m)}">${bx(on)}</button></div>`; };
+const NEW_BTN = '<button class="btn p" type="button" data-a="newhabit">Add an Item</button>';
 const planList = x => {
   const can = planOpen(x.m), name = monthName(x.m), i = h => x.hs.indexOf(h), pay = finance();
   if (planView === "ideas") {
     const hs = S.habits.filter(h => can && plannable(h, x.m) && (isIdea(h) || x.out.includes(h.id)));
-    return hs.length ? `<div class="tb ideas"><div class="r cols"><span></span><span></span><span>In ${name}</span></div>${trees(hs, ideaRow(x))}</div>` : `<div class="none"><b>${can ? "No Ideas Yet" : `${name} Is Over`}</b><p>${can ? "Tap + to save a habit or project for later." : "Ideas go into this month or the next."}</p></div>`;
+    return hs.length ? `<div class="tb ideas"><div class="r cols"><span></span><span></span><span>In ${name}</span></div>${trees(hs, ideaRow(x))}</div>` : `<div class="none"><b>${can ? "No Ideas Yet" : `${name} Is Over`}</b><p>${can ? "Save a habit or project here for later." : "Ideas go into this month or the next."}</p>${can ? NEW_BTN : ""}</div>`;
   }
   const row = h => { const parts = x.parts[i(h)], amount = x.amounts[i(h)], off = can ? "" : "disabled", label = esc(h.name);
     return `<div class="r"><button type="button" class="nm" data-h="${h.id}">${label}</button>${pay ? `${WEIGHTS.map(w => `<button type="button" class="wt" data-wt="${h.id}" data-v="${w}" ${off} aria-pressed="${!!parts && weightIn(parts) === w}" aria-label="${label}, weight ${w}"></button>`).join("")}<button type="button" class="wt bo" data-wt="${h.id}" data-v="boost" ${off} aria-pressed="${!!parts && isBoosted(parts)}" aria-label="Boost ${label}"></button><span class="amt" data-amt="${h.id}">${x.amount || !can ? money(amount) : ""}</span>` : `<span class="m">${freq(h)}</span>`}</div>`; };
   const side = hs => pay && (x.amount || !can) ? `<span class="m n">${money(hs.reduce((t, h) => t + x.amounts[i(h)], 0))}</span>` : "";
   return `${x.hs.length ? `<div class="tb ${pay ? "weights" : "plain"}${can ? "" : " shut"}" style="--aw:${fitAmounts(x.amounts)}px"><div class="r cols">${pay ? `<span>Weight</span>${WEIGHTS.map(w => `<i>${w}×</i>`).join("")}<i class="bo">Boost</i><span>${can ? "Up To" : "Earned"}</span>` : "<span></span><span>How Often</span>"}</div>${trees(x.hs, row, side)}</div>`
-    : `<div class="none"><b>Nothing in ${name}${can ? " Yet" : ""}</b>${can ? "<p>Open Ideas to put something in, or tap + to add something new.</p>" : ""}</div>`}
+    : `<div class="none"><b>Nothing in ${name}${can ? " Yet" : ""}</b>${can ? `<p>Open Ideas to put something in, or add something new.</p>${NEW_BTN}` : ""}</div>`}
   ${x.waiting.length ? `<div class="tb ideas wait"><div class="r cols"><span>Not in This Plan</span><span></span><span>In ${name}</span></div>${trees(x.waiting, ideaRow(x))}</div>` : ""}
   ${pay && can && !x.amount ? `<p class="tip">Not using money? <button class="lk" type="button" data-pick="finance" data-v="off">Turn Off Finance Mode</button></p>` : ""}`;
 };
@@ -597,7 +598,6 @@ const progressTab = () => {
 const settingsTab = () => `<div class="sh"><h2>Plan</h2></div>
   ${S.about ? `<p class="tip">${esc(S.about)}</p>` : ""}
   <button type="button" class="r two" role="switch" aria-checked="${finance()}" data-pick="finance" data-v="${finance() ? "off" : "on"}"><span class="nm">Finance Mode<small>Off hides every dollar amount. Nothing is deleted.</small></span><b>${finance() ? "On" : "Off"}</b></button>
-  ${row("Manage Habits and Groups", "manage")}
   <div class="sh"><h2>Appearance</h2></div>${pick("theme", "Appearance", [["auto", "Match Device"], ["light", "Light"], ["dark", "Dark"]], pref("theme") || "auto")}
   <div class="sh"><h2>Backup</h2><span>${pref("backed") ? `Last one ${short(pref("backed"))}` : ""}</span></div><p class="tip">Your data is only on this device. Send yourself a backup now and then.</p>
   ${canShare() ? row("Share Backup", "share") : ""}${row(framed ? "Copy Backup" : "Export Backup", "export")}${row("Import Backup", "import")}
@@ -609,6 +609,7 @@ const TABS = { today: punchTab, month: planningTab, progress: progressTab, setti
 /* the first button at the top right belongs to the screen: ? in Monthly Plan, and the pencil or lock on a past day */
 const paintTool = () => {
   const b = $("#tool"), m = day.slice(0, 7), [a, label, svg] = tab === "month" && finance() ? ["how", "How money is split", HOW] : tab !== "today" || day === today() ? [] : paidOn(m) ? ["paidday", `${monthName(m)} is paid and locked`, LOCK] : editable() ? ["lock", "Done editing", CHECK] : ["unlock", "Edit this day", PENCIL];
+  $("#manage").hidden = tab !== "month";
   b.hidden = !a; if (a) { b.dataset.a = a; b.setAttribute("aria-label", label); b.title = label; b.innerHTML = svg; b.classList.toggle("on", a === "lock"); }
 };
 const render = () => {
@@ -781,10 +782,10 @@ const manageSheet = keep => {
     ? `<button class="ib" type="button" data-move="-1" data-kind="${kind}" data-id="${x.id}" aria-label="Move ${esc(x.name)} up" ${i ? "" : "disabled"}>${UP}</button><button class="ib" type="button" data-move="1" data-kind="${kind}" data-id="${x.id}" aria-label="Move ${esc(x.name)} down" ${i < n - 1 ? "" : "disabled"}>${DOWN}</button>`
     : `<button class="lk" type="button" data-${kind === "group" ? "gedit" : "edit"}="${x.id}">Edit</button>`}</span>`;
   show(`<div class="shd"><h2>Manage</h2><span class="act">${S.habits.length ? `<button class="lk" type="button" data-a="reorder">${reordering ? "Done" : "Reorder"}</button>` : ""}${X_BTN}</span></div>
+  ${reordering ? "" : `<div class="btns"><button class="btn" type="button" data-a="newgroup">New Group</button><button class="btn p" type="button" data-a="newhabit">New Item</button></div>`}
   ${live.map(g => { const near = live.filter(x => parentOf(x) === parentOf(g)), hs = S.habits.filter(h => h.groupId === g.id && !h.archived).sort((a, b) => a.order - b.order);
     return `<ul class="ml mg${parentOf(g) ? " in" : ""}"><li><span class="g">${esc(g.name)}</span>${act("group", g, near.indexOf(g), near.length)}</li>${hs.map((h, i) => `<li><span>${esc(h.name)}${activeOn(h, today()) ? "" : ` <span class="sub">Idea</span>`}</span>${act("habit", h, i, hs.length)}</li>`).join("")}</ul>`; }).join("")}
-  ${reordering ? "" : `<div class="btns"><button class="btn" type="button" data-a="newgroup">Add Group</button></div>
-  ${arch.length || gs.some(g => g.archived) ? `<div class="sec"><h2>Archived</h2><ul class="ml">${gs.filter(g => g.archived).map(g => `<li class="ar"><span>${esc(g.name)} <span class="sub">group</span></span><button class="lk" type="button" data-unarch="${g.id}" data-kind="group">Restore</button></li>`).join("")}${arch.map(h => `<li class="ar"><span>${esc(h.name)}</span><button class="lk" type="button" data-unarch="${h.id}" data-kind="habit">Restore</button></li>`).join("")}</ul></div>` : ""}`}`, keep);
+  ${reordering ? "" : `${arch.length || gs.some(g => g.archived) ? `<div class="sec"><h2>Archived</h2><ul class="ml">${gs.filter(g => g.archived).map(g => `<li class="ar"><span>${esc(g.name)} <span class="sub">group</span></span><button class="lk" type="button" data-unarch="${g.id}" data-kind="group">Restore</button></li>`).join("")}${arch.map(h => `<li class="ar"><span>${esc(h.name)}</span><button class="lk" type="button" data-unarch="${h.id}" data-kind="habit">Restore</button></li>`).join("")}</ul></div>` : ""}`}`, keep);
 };
 const allTimeSheet = () => {
   open = { type: "alltime" }; const n = loggedDays().length;
@@ -965,7 +966,7 @@ document.addEventListener("click", e => {
   if (d.gedit) return formSheet("group", d.gedit);
   if (d.activate) return formSheet("habit", d.activate, true);
   if (d.pause) return pause(d.pause);
-  if (d.arch) { const kind = d.kind || "habit"; return ask(`Archive this ${kind}? Its history stays, and you can restore it from Manage.`, "Archive", () => { sel = {}; setArch(d.arch, kind, true); manageSheet(); }); }
+  if (d.arch) { const kind = d.kind || "habit"; return ask(`Archive this ${kind}? Its history stays, and you can restore it from Manage, in Monthly Plan.`, "Archive", () => { sel = {}; setArch(d.arch, kind, true); manageSheet(); }); }
   if (d.unarch) { setArch(d.unarch, d.kind || "habit", false); const h = S.habits.find(x => x.id === d.unarch); if (h) { const g = S.groups.find(x => x.id === h.groupId); if (g && g.archived) setArch(g.id, "group", false); }
     const g = S.groups.find(x => x.id === (h ? h.groupId : d.unarch)), p = g && parentOf(g); if (p && p.archived) setArch(p.id, "group", false); return manageSheet(); }
   switch (d.a) {

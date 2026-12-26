@@ -230,6 +230,7 @@ form[data-kind=okr] .kpi,form[data-kind=kpi] .okr{display:none}
 .act{display:flex;align-items:center}
 .act .lk{padding-left:var(--s3)}
 .mg{margin-bottom:var(--s4)}.mg.in{padding-left:var(--s4)}
+.btns+.mg{margin-top:var(--s5)}
 .log li{padding:var(--s2) 0;border-bottom:1px solid var(--rule)}
 .log li:last-child{border-bottom:0}
 #addtask{display:flex;align-items:end;gap:var(--s2);margin:var(--s2) 0 0}

@@ -89,14 +89,14 @@ The service worker registers on https only. Local runs do not use it unless a te
 
 General:
 
-- Four tabs along the bottom, as icons: Punch Card (a punched hole), Monthly Plan (a target), Dashboard (a pie with one slice pulled out), and Settings (a gear). All four are round, so they read as one set. Screen readers get the names. A line on top marks the current one. In the code they are `today`, `month`, `progress`, and `settings`. The tab's name, the bell, and + stay pinned at the top.
+- Four tabs along the bottom, as icons: Punch Card (a punched hole), Monthly Plan (a target), Dashboard (a pie with one slice pulled out), and Settings (a gear). All four are round, so they read as one set. Screen readers get the names. A line on top marks the current one. In the code they are `today`, `month`, `progress`, and `settings`. The tab's name and the buttons beside it stay pinned at the top.
 - White paper, black ink. Blue is what is done or earned, and nothing else. Orange and red are for misses and due dates. Dark mode uses the same roles.
 - One font, Archivo Narrow, in the app as `archivo-narrow.woff2` (Latin letters only, with its license beside it), in five styles: 15 and 17 px, each regular or bold, and 22 px bold.
 - Spacing: the `--s1` to `--s5` variables, on a 12 px page margin.
 - Nothing jumps. The date or month row, the two rows under it, the toggle, and the column heads sit at the same height on every day, view, month, and tab. A test checks this. Add no row there that comes and goes.
 - Names have at most 24 characters and 165 px, so they never wrap. Below 390 px they are 15 px.
 - Everyday words only: Habit and Project, never KPI or OKR, on screen. The stored `kind` stays `"okr"`.
-- + is the only way to add an item, on every tab. It opens one form: name, group, how often (Project is one of the choices), and Put It In: this month, the next, or Ideas. It starts from where you are. The rest is under More Options.
+- The manage icon, only in Monthly Plan, opens Manage: New Item, New Group, and every item and group to edit, reorder, or archive. There is no + anywhere. An empty list offers to add an item. New Item is one form: name, group, how often (Project is one of the choices), and Put It In: this month, the next, or Ideas. It starts from where you are. The rest is under More Options.
 - The app is a phone app at every screen size: one centered column, 430 px at most (`--page`), with sheets and tabs the same width. Add no layout for wide screens.
 - Sheets come down from the top, because the phone keyboard covers the bottom. They shrink to fit above it.
 - Text links are muted and plain. Underline only links inside a sentence or message.
@@ -141,7 +141,7 @@ Dashboard:
 - Activity and the weekly line share one scroll, and cover the past year: this week and the 52 before it. Each point on the line sits under its week's column, so both use the same grid columns. This week's point is hollow. Tapping a week shows its amount in the heading. All Time opens both in a sheet, from the first check-off on, where January is labeled with its year. Activity scrolls sideways on a phone, without a scroll bar, and opens on this week. A thin line outlines each month. Squares have four levels: blank, up to a third done, up to two thirds, and more.
 - Days You Miss Most counts daily habits only, up to yesterday.
 
-Settings: finance mode, Manage Habits and Groups (editing, reordering, archiving), Appearance, backups, and erasing. The theme is saved in `habitTree.theme`, never in a backup. Without one, the app follows the device.
+Settings: finance mode, Appearance, backups, and erasing. The theme is saved in `habitTree.theme`, never in a backup. Without one, the app follows the device.
 
 Messages:
 

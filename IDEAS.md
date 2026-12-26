@@ -18,7 +18,6 @@ The new look is in the app on the `design-updates` branch, not on the live site.
 
 ## Open
 
-- **Custom colors.** Choose the app's colors. Undecided: one accent color, a color per group, or both. Blue, orange, and red already mean on track, at risk, and off track, so custom colors need to stay clear of those.
 - **Guided tour.** On first use, a popover highlights one icon or card at a time and explains it. Build it near the end of the first final draft, once the other screens are done, since each change to a screen changes the tour. It needs a way to skip it and to replay it from Settings.
 - **Achievements page.** Collect milestones in one place, such as streaks, first steps from the guided tour (adding a first item, for example), and others still to be chosen. The goal popover already shows streaks and totals, so the page could keep a record of those moments.
 - **Retire or rethink suggestions.** When a habit has met its goal three months in a row, suggest retiring it. When one is missed consistently, suggest a new approach to the goal. The next month's draft, in Monthly Plan, is the natural place for both. Undecided: how many misses count as consistent.
@@ -29,7 +28,7 @@ The new look is in the app on the `design-updates` branch, not on the live site.
 - **Redesign the goal popover.** Rework what appears when everything is checked off. Wait until the app is nearly finished, when it is clearer which figures matter.
 - **Typography recap.** Review every type style and size in the app, then cut and even them out.
 - **Monthly picks for project tasks.** Choose which tasks to finish each month, so the projects bar counts only those. Tasks not finished ask whether to carry over.
-- **Feedback and bug reports.** One place, such as a link in Settings, to send the creator a suggestion or report a bug by email. A bug report could fill in the app version, the device, and the screen it happened on, and never the person's habits or amounts. The person sees everything before it is sent. The app has no server, so this needs either a mail link, which puts an address in a public page, or an outside form service that keeps the address private.
+- **Feedback and bug reports.** One place, such as a link in Settings, to send the creator a suggestion or report a bug by email. A bug report could fill in the app version, the device, and the screen it happened on, and never the person's habits or amounts. The person sees everything before it is sent. The Cloudflare Worker planned for accounts passes the message on, which keeps the address private, so this waits for it.
 - **Accounts and sync.** These three depend on each other, and together they end the rule that data stays on the device. A backup file is the only way to move data today.
   - Google sign-in (OAuth), so each person sees only their own data.
   - Storage on Cloudflare: a Worker as the service, with its D1 database. Decided for a small group of more than 20 people, because it covers storage, the API, and scheduled reminders, and its free plan stops at the limits instead of charging. The app cannot hold database keys safely in public code, so it talks only to the Worker. Do not start until the app is finalized, because the data model may still change. Revisit the design if the group grows well past that.

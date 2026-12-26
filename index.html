@@ -15,7 +15,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preload" href="archivo-narrow.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=20">
+<link rel="stylesheet" href="app.css?v=21">
 </head>
 <body>
 <header class="top">
@@ -29,8 +29,8 @@
   </nav>
   <div class="tools">
     <button type="button" class="ib" id="tool" hidden></button>
+    <button type="button" class="ib" id="manage" data-a="manage" aria-label="Manage items and groups" title="Manage" hidden><svg viewBox="0 0 20 20"><path d="M3 6h6M13 6h4M3 14h2M9 14h8"/><circle cx="11" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg></button>
     <button type="button" class="ib bell" data-a="notices" aria-label="Notifications" title="Notifications" hidden><svg viewBox="0 0 20 20"><path d="M5 14V9a5 5 0 0 1 10 0v5l1.5 1.5h-13zM8.5 18h3"/></svg></button>
-    <button type="button" class="ib plus" data-a="newhabit" aria-label="New item" title="New item"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
   </div>
 </header>
 <main id="app"></main>
@@ -39,6 +39,6 @@
 <section id="sheet" role="dialog" aria-modal="true" hidden></section>
 <div id="toast" role="status" hidden></div>
 <dialog id="ask"></dialog>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

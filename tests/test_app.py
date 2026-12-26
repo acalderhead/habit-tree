@@ -81,16 +81,19 @@ class App:
 
     def find(self, selector):
         """Open the view that holds the selector."""
+        if selector == "[data-a=manage]":
+            return self.view("month")
         if self.page.locator(selector).count() or "#sheet" in selector:
             return
         if any(part in selector for part in ["weekday", "alltime", "payouts", "data-week", "data-v=earned"]):
             return self.view("progress")
-        if "manage" in selector:
-            return self.view("settings")
         for name in ["day", "all"]:
             self.view(name)
             if self.page.locator(selector).count():
                 return
+
+    def new_item(self):
+        self.click("[data-a=manage]", "#sheet [data-a=newhabit]")
 
     def commit(self, total=None, month=None):
         """Commit the month on screen, or the next one."""
@@ -435,7 +438,7 @@ def test_changes_wait_for_a_commit(new_app, server):
 
     # a habit added during the month is active, and changes nobody's pay until it is added
     app.view("day")
-    app.click(".plus")
+    app.new_item()
     page.fill("[name=name]", "Stretch")
     app.click("#f [type=submit]")
     assert "earns once it's in the plan" in page.locator("#toast").inner_text() and amounts() == [30, 30, None]
@@ -777,7 +780,7 @@ def test_new_item_goes_where_it_is_put(new_app, server):
     page = app.page
 
     def new(name, to=None):
-        app.click(".plus")
+        app.new_item()
         page.fill("[name=name]", name)
         chosen = page.locator("[name=to]").input_value()
         if to:
@@ -794,7 +797,7 @@ def test_new_item_goes_where_it_is_put(new_app, server):
     app.click("[data-mo='1']", "[data-pick=plan][data-v=month]")
     assert new("Soon") == "next"
     assert page.locator("#plist .nm").all_inner_texts() == ["Walk", "Soon"] and app.stored()["habits"][3]["spans"] == []
-    app.click(".plus")
+    app.new_item()
     page.locator("[name=name]").press_sequentially("A name that is far too long")
     assert len(page.locator("[name=name]").input_value()) <= 24 and page.locator(".left").first.inner_text() == "0 characters left"
 
@@ -826,7 +829,7 @@ def test_tabs(new_app, server):
     app.view("today")
     app.view("month")
     page.evaluate("window.scrollTo(0, 1e6)")
-    assert box(".plus")["y"] < 56  # the top stays in reach
+    assert box("#manage")["y"] < 56  # the top stays in reach
     app.view("progress")
     app.click(f".hm [data-day='{day(-1)}']")  # a day opens where it can be punched
     assert page.locator("[data-tab=today][aria-current]").count() == 1 and page.locator("#today").count() == 1
@@ -837,7 +840,7 @@ def test_tabs(new_app, server):
 
 def test_add_a_project_with_tasks(new_app, server):
     app = new_app(json.dumps(plan([])), now="2026-12-21T12:00:00")
-    app.click(".plus")
+    app.new_item()
     assert app.page.locator("[name=tasks]").is_hidden()
     app.page.select_option("[name=cadence]", "okr")
     app.page.fill("[name=name]", "Paint Room")
@@ -848,7 +851,8 @@ def test_add_a_project_with_tasks(new_app, server):
     item, group = app.stored()["habits"][1], app.stored()["groups"][1]
     assert [t["name"] for t in item["tasks"]] == ["Buy paint", "First coat"] and item["kind"] == "okr"
     assert group["name"] == "Home" and item["groupId"] == group["id"]
-    assert app.page.locator("#today.v-projects .nm").all_inner_texts() == ["Buy paint", "First coat"]  # Punch moves to where it is
+    app.view("projects")
+    assert app.page.locator("#today .nm").all_inner_texts() == ["Buy paint", "First coat"]
 
 
 def test_payouts_add_up_in_cents(new_app, server):
@@ -982,6 +986,25 @@ def test_punch_views(new_app, server):
     app.view("projects")
     app.click("#today [data-a=newhabit]")
     assert app.page.locator("[name=cadence]").input_value() == "okr"
+    app.page.select_option("[name=cadence]", "weekly")
+    app.page.fill("[name=name]", "Call")
+    app.click("#f [type=submit]")
+    assert app.page.locator("#today.v-week .nm").count() == 1  # Punch Card moves to where it is
+
+
+def test_manage_is_only_in_monthly_plan(new_app, server):
+    app = new_app(json.dumps(plan([])), now="2026-12-24T12:00:00")
+    shown = []
+    for tab in ("today", "month", "progress", "settings"):
+        app.view(tab)
+        shown.append(app.page.locator("[data-a=manage]:visible").count())
+    assert shown == [0, 1, 0, 0] and app.page.locator(".plus").count() == 0
+    app.click("[data-a=manage]", "#sheet [data-a=newgroup]")
+    app.page.fill("[name=name]", "Mind")
+    app.click("#f [type=submit]")
+    assert app.page.locator("#sheet h2").first.inner_text() == "Manage" and [g["name"] for g in app.stored()["groups"]] == ["Health", "Mind"]
+    app.click("[data-a=close]", "[data-pick=plan][data-v=ideas]", "#plist [data-a=newhabit]")  # an empty list offers to add
+    assert app.page.locator("[name=to]").input_value() == "ideas"
 
 
 def test_marks_for_days_gone_by(new_app, server):
@@ -1191,7 +1214,7 @@ def test_sheets_stay_clear_of_the_keyboard(new_app, server):
     app = new_app(json.dumps(sample_state()))
     page, sheet = app.page, app.page.locator("#sheet")
     box = lambda item: page.locator(item).last.bounding_box()
-    for opener in ["[data-a=calendar]", "[data-a=manage]", ".plus", "[data-h=h1]"]:
+    for opener in ["[data-a=calendar]", "[data-a=manage]", "[data-h=h1]"]:
         app.click(opener)
         page.wait_for_timeout(300)
         assert sheet.bounding_box()["y"] == 0, opener
@@ -1289,7 +1312,7 @@ def test_trees_and_order(new_app, server):
     app.click("[data-a=close]", "[data-a=manage]", "[data-gedit=g2]")
     assert page.locator("[name=parent] option").all_inner_texts() == ["No group", "Health", "Deep"]
     page.select_option("[name=parent]", "g1")
-    app.click("[type=submit]", "[data-a=close]", ".plus")
+    app.click("[type=submit]", "#sheet [data-a=newhabit]")
     assert page.locator("[name=groupId] option").all_inner_texts() == ["Health", "Health / Strength", "Health / Mind", "Deep", "New Group"]
     app.click("[data-a=close]", "[data-a=manage]", "[data-gedit=g1]", "[data-arch=g1]", "[data-a=yes]", "[data-a=close]")
     assert app.names() == ["Dig"]  # archiving a group takes the groups inside with it
