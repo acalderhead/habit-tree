@@ -6,6 +6,7 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 
 - **Custom colors.** Choose the app's colors. Undecided: one accent color, a color per group, or both. Blue, orange, and red already mean on track, at risk, and off track, so custom colors need to stay clear of those.
 - **Guided tour.** On first use, a popover highlights one icon or card at a time and explains it. Best built after the screens settle, since each change to a screen changes the tour. It needs a way to skip it and to replay it from Settings.
+- **Achievements page.** Collect milestones in one place, such as streaks, first steps from the guided tour (adding a first item, for example), and others still to be chosen. The goal popover already shows streaks and totals, so the page could keep a record of those moments.
 - **Settle on releases.** Once the design settles, move to numbered versions, with one branch per change and a short list of what changed. Work already happens on its own branch, and the live site changes only on request. The version number today is internal and is not shown anywhere.
 - **Typography recap.** Review every type style and size in the app, then cut and even them out.
 - **Monthly picks for project tasks.** Choose which tasks to finish each month, so the projects bar counts only those. Tasks not finished ask whether to carry over.
