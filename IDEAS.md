@@ -2,6 +2,20 @@
 
 Nothing here is a commitment. Ideas get written down as they come up and stay here until one is picked.
 
+## To settle in the redesign
+
+The new look is being worked out on samples before it goes into the app. Punch is approved apart from the first item below and the goal popover. Planning is not approved yet.
+
+- **Sign off on individual items.** In both Punch and Planning. Not reviewed yet.
+- **Total and misses allowed.** Make them, and the way to set them, cleaner. They should not be bars. They only need the same heights as the bars in Punch, so nothing jumps when switching tabs.
+- **How often, in the monthly plan.** Show whether an item is daily, weekly, and so on. One option is a toggle between finance and details.
+- **Adding an idea.** Show how more cleanly.
+- **Moving an idea into a plan.** Show how.
+- **Changing the current month.** Decide which edits are allowed and what they do to the commitment, including whether items can join or leave during the month.
+- **Editing the plan.** Show how more cleanly.
+- **Committing again.** Decide how to show it, if at all.
+- **Anything else.** Look over Planning once more for what this list misses.
+
 ## Open
 
 - **Custom colors.** Choose the app's colors. Undecided: one accent color, a color per group, or both. Blue, orange, and red already mean on track, at risk, and off track, so custom colors need to stay clear of those.
