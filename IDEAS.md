@@ -11,6 +11,7 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 - **Easter egg.** Hide a small surprise in the app. What it is and how to find it are still to be decided.
 - **Settle on releases.** Once the design settles, move to numbered versions, with one branch per change and a short list of what changed. Work already happens on its own branch, and the live site changes only on request. The version number today is internal and is not shown anywhere.
 - **Set an amount by hand.** Type what one item can pay in a month, in place of the amount its priority gives it. Undecided: whether the other items share what is left, so the month still adds up to its total, or the total changes.
+- **Preferred name.** A setting for the name you go by, so the plan can greet you. It stays on the device like everything else.
 - **Redesign the goal popover.** Rework what appears when everything is checked off. Wait until the app is nearly finished, when it is clearer which figures matter.
 - **Typography recap.** Review every type style and size in the app, then cut and even them out.
 - **Monthly picks for project tasks.** Choose which tasks to finish each month, so the projects bar counts only those. Tasks not finished ask whether to carry over.
