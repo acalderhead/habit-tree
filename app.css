@@ -39,7 +39,7 @@ h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .day>:disabled{opacity:.3}.day .back:disabled{visibility:hidden}
 .flip svg{transform:scaleX(-1)}
 @container(max-width:348px){.day .d{font-size:15px}}
-/* two rows of the same height on Punch and Planning */
+/* two rows of the same height on Punch Card and Monthly Plan */
 .mt{height:67px;padding-top:9px}
 .mh{display:flex;align-items:baseline;gap:5px;white-space:nowrap;color:var(--mute);font-size:15px}
 .mh b{font-size:22px;line-height:1.3;color:var(--ink)}
@@ -156,7 +156,6 @@ h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .col>.sh:not(:first-child){margin-top:var(--s4)}
 .col>.sh h2{font-size:17px}
 .col.settings .r{border-bottom:1px solid var(--rule);min-height:50px}
-.col.settings .r input{width:200px;height:48px;text-align:right}
 .col.settings .r+.tip{margin-top:var(--s2)}
 .mt .lk{min-height:28px}
 /* the past year is wider than a phone, so it scrolls. Right to left makes it open on this week. */

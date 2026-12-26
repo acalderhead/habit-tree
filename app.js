@@ -126,9 +126,6 @@ const setValue = (h, v) => {
 /* ---------- bonuses ---------- */
 /* finance mode off hides every amount and changes none of them */
 const finance = () => S.finance !== false;
-const planName = () => S.title || "Habit Investor";
-/* the plan's name is the page title and the name an iPhone offers for the home screen */
-const paintName = () => { $("h1").textContent = document.title = planName(); $("meta[name=apple-mobile-web-app-title]").content = S.title || "Habits"; };
 /* S.plans holds { "YYYY-MM": { amount?, tolerance, items: { habitId: parts }, on } }, one for each month committed to. Months before the first plan follow the amounts older versions stored. */
 const thisMonth = () => today().slice(0, 7);
 const nextMonth = () => add(thisMonth() + "-28", 7).slice(0, 7);
@@ -467,7 +464,7 @@ const trees = (hs, row, side = () => "") => topGroups(true).map(g => {
 const fitAmounts = list => { const top = Math.max(0, ...list); return finance() ? top >= 1000 ? 64 : top >= 100 ? 54 : 46 : 0; };
 const arrows = (attr, back, next, middle, home) => `<div class="day"><button type="button" ${attr}="-1" aria-label="${back[0]}" ${back[1] ? "" : "disabled"}>${LEFT}</button>${middle}${home}<button type="button" ${attr}="1" aria-label="${next[0]}" ${next[1] ? "" : "disabled"}>${RIGHT}</button></div>`;
 
-/* ---------- Punch: a day's holes ---------- */
+/* ---------- Punch Card: a day's holes ---------- */
 /* money adds up in fractions of a cent, so full allows for rounding */
 const FULL = 1 - 1e-6;
 let cheer = []; /* bars that just filled, for one render */
@@ -535,7 +532,7 @@ const punchTab = () => {
   ${unplanned ? `<div class="none ask"><p>${monthName(month)} has no plan yet. ${finance() ? firstPlan() === "9999-99" && hasMoney() ? "Commit to one to fix its amounts." : "Punch as usual. It earns once you commit." : "Commit to what you will work on."}</p><button class="btn p" type="button" data-a="plan" data-m="${month}">Plan ${monthName(month)}</button></div>` : ""}`;
 };
 
-/* ---------- Planning: where a month is set up and committed to ---------- */
+/* ---------- Monthly Plan: where a month is set up and committed to ---------- */
 let planView = "month";
 const weightText = parts => `${weightIn(parts)}×${isBoosted(parts) ? ", boosted" : ""}`;
 /* a finished month: what was in it, and what each item earned */
@@ -584,7 +581,7 @@ const planningTab = () => {
 const paintPlan = () => { const x = planData(); $("#plist").innerHTML = planList(x); paintFoot(x); };
 const paintFoot = x => { const foot = $("#pfoot"), html = tab === "month" ? planFoot(x || planData()) : ""; foot.innerHTML = html; foot.hidden = !html; document.body.style.setProperty("--foot", `${html ? foot.offsetHeight : 0}px`); };
 
-/* ---------- Progress and Settings ---------- */
+/* ---------- Dashboard and Settings ---------- */
 const row = (label, action, note = "") => `<button class="lnk" type="button" data-a="${action}"><span>${label}</span><span class="m">${note}</span>${RIGHT}</button>`;
 const progressTab = () => {
   if (!S.habits.length) return `<div class="none"><b>No Progress Yet</b><p>Your progress shows here once you add a habit.</p></div>`;
@@ -598,7 +595,7 @@ const progressTab = () => {
   ${finance() ? row("Payouts", "payouts") : ""}${S.habits.some(isDaily) ? row("Days You Miss Most", "weekday") : ""}${row("All Time", "alltime")}`;
 };
 const settingsTab = () => `<div class="sh"><h2>Plan</h2></div>
-  <label class="r two"><span>Plan Name</span><input name="plan" maxlength="${NAME_MAX}" value="${esc(S.title || "")}" placeholder="Habit Investor" autocomplete="off" enterkeyhint="done"></label>${S.about ? `<p class="tip">${esc(S.about)}</p>` : ""}
+  ${S.about ? `<p class="tip">${esc(S.about)}</p>` : ""}
   <button type="button" class="r two" role="switch" aria-checked="${finance()}" data-pick="finance" data-v="${finance() ? "off" : "on"}"><span class="nm">Finance Mode<small>Off hides every dollar amount. Nothing is deleted.</small></span><b>${finance() ? "On" : "Off"}</b></button>
   ${row("Manage Habits and Groups", "manage")}
   <div class="sh"><h2>Appearance</h2></div>${pick("theme", "Appearance", [["auto", "Match Device"], ["light", "Light"], ["dark", "Dark"]], pref("theme") || "auto")}
@@ -609,14 +606,14 @@ const settingsTab = () => `<div class="sh"><h2>Plan</h2></div>
   <div class="sh"><h2>Start Over</h2></div><button class="lnk red" type="button" data-a="${S.sample ? "clearsample" : "reset"}">${S.sample ? "Clear Sample Data" : "Erase All Data"}</button>`;
 
 const TABS = { today: punchTab, month: planningTab, progress: progressTab, settings: settingsTab };
-/* the first button at the top right belongs to the screen: ? in Planning, and the pencil or lock on a past day */
+/* the first button at the top right belongs to the screen: ? in Monthly Plan, and the pencil or lock on a past day */
 const paintTool = () => {
   const b = $("#tool"), m = day.slice(0, 7), [a, label, svg] = tab === "month" && finance() ? ["how", "How money is split", HOW] : tab !== "today" || day === today() ? [] : paidOn(m) ? ["paidday", `${monthName(m)} is paid and locked`, LOCK] : editable() ? ["lock", "Done editing", CHECK] : ["unlock", "Edit this day", PENCIL];
   b.hidden = !a; if (a) { b.dataset.a = a; b.setAttribute("aria-label", label); b.title = label; b.innerHTML = svg; b.classList.toggle("on", a === "lock"); }
 };
 const render = () => {
-  paintName(); paintBell(); paintTool();
-  document.querySelectorAll("[data-tab]").forEach(b => { if (b.dataset.tab === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+  paintBell(); paintTool();
+  document.querySelectorAll("[data-tab]").forEach(b => { if (b.dataset.tab === tab) { b.setAttribute("aria-current", "page"); $("h1").textContent = b.title; } else b.removeAttribute("aria-current"); });
   /* the page is drawn anew, so put the charts and the focus back where they were */
   const grid = $(".col .hms"), at = grid ? grid.scrollLeft : 0, was = document.activeElement, same = was && app.contains(was) && was.matches("button") ? [...was.attributes].filter(x => x.name.startsWith("data-")).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join("") : "";
   app.innerHTML = `<div class="col ${tab}">${TABS[tab]()}</div>`; paintFoot();
@@ -670,7 +667,7 @@ const notesBlock = (h, write) => {
 };
 /* active this month, but not in the plan it was committed to */
 const planNote = h => { const m = thisMonth(); return day.slice(0, 7) === m && committed(m) && !(h.id in planOf(m).items) && candidates(m).includes(h) ? `<div class="sec"><p class="tip">Not in the ${monthName(m)} plan${finance() ? ", so it does not earn yet" : " yet"}.</p><button class="btn chk" type="button" data-a="addplan" data-id="${h.id}">Add to Plan</button></div>` : ""; };
-/* what an item can pay in the month on the Planning screen, and whether it is in */
+/* what an item can pay in the month on the Monthly Plan screen, and whether it is in */
 const planBlock = h => {
   const m = planMonth, can = planOpen(m), x = can ? draftOf(m) : pastOf(m), i = x.hs.indexOf(h), name = monthName(m), rows = [];
   if (i >= 0 && finance() && x.amounts[i]) {
@@ -814,10 +811,9 @@ const snooze = (id, until) => pref("notices", JSON.stringify({ ...snoozed(), [id
 const NEVER = "9999-12-31";
 /* new features. Someone starting out does not see these: to them everything is new. */
 const NEWS = [
-  { id: "punch", title: "New: Punch and Planning", text: "Punch holds your holes for the day. Planning sets the month, with weights of 1×, 2×, and 4×, and keeps ideas for later. Light and dark moved to Settings.", act: "plan", label: "Open Planning" },
-  { id: "weekday", title: "New: By Weekday", text: "See which days you miss most. The link is under Activity, in Progress.", act: "weekday", label: "Open" },
-  { id: "payouts", title: "New: Payouts", text: "Check off each month once you have paid yourself.", act: "payouts", label: "Open", if: finance },
-  { id: "name", title: "New: Plan Name", text: "Name your plan in Settings. It becomes the title.", act: "settings", label: "Open", if: () => !S.title }
+  { id: "punch", title: "New: Punch Card and Monthly Plan", text: "Punch Card holds your holes for the day. Monthly Plan sets the month, with weights of 1×, 2×, and 4×, and keeps ideas for later. Light and dark moved to Settings.", act: "plan", label: "Open Monthly Plan" },
+  { id: "weekday", title: "New: By Weekday", text: "See which days you miss most. The link is under Activity, in Dashboard.", act: "weekday", label: "Open" },
+  { id: "payouts", title: "New: Payouts", text: "Check off each month once you have paid yourself.", act: "payouts", label: "Open", if: finance }
 ];
 const notices = () => {
   const t = today(), list = [], off = snoozed(), first = loggedDays()[0], last = pref("backed"), last12 = Array.from({ length: 12 }, (_, i) => add(t.slice(0, 8) + "15", -30 * (i + 1)).slice(0, 7));
@@ -873,7 +869,7 @@ const celebrate = goals => {
   const now = streak(), best = bestStreak(), all = loggedDays().reduce((t, k) => t + LINES.done[1](k), 0);
   const facts = [["Best streak", now >= best ? "This one" : days(best)], [`Full days in ${month}`, full], ["Done all time", all.toLocaleString("en-US")], finance() && m.pool ? [`Earned in ${month}`, money(m.got)] : 0];
   onYes = null; dialog.className = "cheer";
-  dialog.innerHTML = `<h2>${GOALS[hit[0]][0]}</h2><p class="big"><b>${now}</b> day streak</p>${hit.map(g => `<p class="tip">${GOALS[g][1]}</p>`).join("")}${kv(facts)}<div class="btns"><button class="btn" type="button" data-a="progress">See Progress</button><button class="btn p" type="button" data-a="no">Keep Going</button></div>`;
+  dialog.innerHTML = `<h2>${GOALS[hit[0]][0]}</h2><p class="big"><b>${now}</b> day streak</p>${hit.map(g => `<p class="tip">${GOALS[g][1]}</p>`).join("")}${kv(facts)}<div class="btns"><button class="btn" type="button" data-a="progress">See Dashboard</button><button class="btn p" type="button" data-a="no">Keep Going</button></div>`;
   if (!dialog.open) dialog.showModal();
   return true;
 };
@@ -1022,7 +1018,6 @@ document.addEventListener("input", e => {
   }
   if (x.name === "total") { setDraft(planMonth, { amount: Math.max(0, cents(parseFloat(x.value.replace(/[$,]/g, "")) || 0)) }); paintPlan(); }
   if (x.name === "note") { draft = { day }; saveNote(x); }
-  if (x.name === "plan") { S.title = x.value.trim(); save(); paintName(); } /* the page is not redrawn, so typing goes on */
   if (x.name === "task") taskDraft = { id: x.form.dataset.id, text: x.value };
 });
 /* a field that needs fixing may be folded away */

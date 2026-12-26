@@ -545,12 +545,12 @@ def test_notifications(new_app, server):
     app = new_app(json.dumps(plan(december(20), **bonus(50, pct=90))), now="2026-12-21T12:00:00")
     ids = lambda: [x.get_attribute("id")[5:] for x in app.page.locator(".note").all()]
     app.click(".bell")
-    assert ids() == ["plan-2026-12", "backup", "punch", "weekday", "payouts", "name"]
-    app.click("[id^=note-plan] [data-later]", "#note-backup [data-later]", "#note-punch .btn:not(.p)", "#note-weekday .btn:not(.p)")
-    assert ids() == ["payouts", "name"]
+    assert ids() == ["plan-2026-12", "backup", "punch", "weekday", "payouts"]
+    app.click("[id^=note-plan] [data-later]", "#note-backup [data-later]", "#note-punch .btn:not(.p)")
+    assert ids() == ["weekday", "payouts"]
     app.click("#note-payouts [data-a=payouts]")  # opening it settles it too
     assert app.page.locator("#sheet h2").inner_text() == "Payouts"
-    app.click("[data-a=close]", ".bell", "#note-name .btn:not(.p)")
+    app.click("[data-a=close]", ".bell", "#note-weekday .btn:not(.p)")
     assert app.page.locator("#sheet").is_hidden() and app.page.locator(".bell").is_hidden()
     app.page.reload()
     assert app.page.locator(".bell").is_hidden()
@@ -638,19 +638,12 @@ def test_by_weekday(new_app, server):
     assert "No single day stands out." in app.page.locator("#sheet").inner_text()
 
 
-def test_plan_name(new_app, server):
-    app = new_app(json.dumps(plan([])), now="2026-12-21T12:00:00")
-    names = lambda: [app.page.locator("h1").inner_text(), app.page.title(), app.page.locator("meta[name=apple-mobile-web-app-title]").get_attribute("content")]
-    assert names() == ["Habit Investor", "Habit Investor", "Habits"]  # the name under an icon has to be short
+def test_plan_name_from_an_older_version(new_app, server):
+    app = new_app(json.dumps({**plan([]), "title": "My Plan"}), now="2026-12-21T12:00:00")
     app.click("[data-tab=settings]")
-    app.page.fill("[name=plan]", "  My <Wellness> Plan ")
-    app.click("[data-pick=finance][data-v=off]")  # the tap that ends the typing also lands
-    assert names() == ["My <Wellness> Plan"] * 3 and app.stored()["finance"] is False
-    app.page.reload()
-    assert names() == ["My <Wellness> Plan"] * 3
-    app.click("[data-tab=settings]")
-    app.page.fill("[name=plan]", "")
-    assert names() == ["Habit Investor", "Habit Investor", "Habits"]
+    assert app.page.locator("[name=plan]").count() == 0 and app.page.title() == "Habit Investor"
+    app.click("[data-pick=finance]")
+    assert app.stored()["title"] == "My Plan"  # kept in the data, and in backups
 
 
 def test_tolerance(new_app, server):
@@ -824,7 +817,13 @@ def test_tabs(new_app, server):
     page = app.page
     box = lambda item: page.locator(item).bounding_box()
     assert box(".tabs")["y"] + box(".tabs")["height"] == 812  # along the bottom of a phone
-    assert [page.get_by_role("button", name=n, exact=True).locator("svg").count() for n in ("Punch", "Planning", "Progress", "Settings")] == [1] * 4  # icons keep their names
+    assert [page.get_by_role("button", name=n, exact=True).locator("svg").count() for n in ("Punch Card", "Monthly Plan", "Dashboard", "Settings")] == [1] * 4  # icons keep their names
+    titles = []
+    for tab in ("today", "month", "progress", "settings"):
+        app.view(tab)
+        titles.append(page.locator("h1").inner_text())
+    assert titles == ["Punch Card", "Monthly Plan", "Dashboard", "Settings"]
+    app.view("today")
     app.view("month")
     page.evaluate("window.scrollTo(0, 1e6)")
     assert box(".plus")["y"] < 56  # the top stays in reach
@@ -1067,7 +1066,7 @@ def test_win(new_app, server):
     cheer = app.page.locator(".cheer")
     app.click("[data-t=h1]")
     text = " ".join(cheer.inner_text().split())
-    assert text == "Today Complete 1 day streak Your daily habit is done. Best streak 26 days Full days in December 27 Done all time 27 Earned in December $48.39 See Progress Keep Going", text
+    assert text == "Today Complete 1 day streak Your daily habit is done. Best streak 26 days Full days in December 27 Done all time 27 Earned in December $48.39 See Dashboard Keep Going", text
     assert app.page.locator(".mt.win").count() == 2 and app.page.locator(".mt.full").count() == 2
     app.click(".cheer [data-a=no]", "[data-t=h1]")
     assert app.page.locator(".mt.full").count() == 0
