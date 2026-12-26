@@ -225,8 +225,8 @@ def bonus(amount, **full):
 
 
 def test_bonus_pays_a_daily_rate_up_to_the_cap(new_app, server):
-    # 50 / (90% of 31 days) rounds to 1.79 a day; the 28th day pays the rest, 1.67, and a perfect month pays no more
-    for count, total in [(1, "$1.79"), (20, "$35.80"), (27, "$48.33"), (28, "$50.00"), (31, "$50.00")]:
+    # 50 / 27.9 (90% of 31 days) for each day done, rounded as a running total; a perfect month pays no more
+    for count, total in [(1, "$1.79"), (20, "$35.84"), (27, "$48.39"), (28, "$50.00"), (31, "$50.00")]:
         app = new_app(json.dumps(plan(december(count), **bonus(50, pct=90))), now=MONTH_END)
         assert app.total() == f"{total} past year", (count, app.total())
     app = new_app(json.dumps(plan(december(25), **bonus(30, days=20))), now=MONTH_END)
@@ -243,7 +243,7 @@ def test_bonus_change_keeps_past_months(new_app, server):
     app.click("[data-a=settings]", "[data-a=amount]")
     app.page.fill("[name=total]", "100")
     app.click("[type=submit]", "[data-a=close]")
-    assert app.total() == "$35.80 past year"
+    assert app.total() == "$35.84 past year"
     assert app.stored()["habits"][0]["bonus"] == {"2026-12": {"amount": 50, "pct": 90}, "2027-01": {"amount": 100, "pct": 90}}
 
 
@@ -338,7 +338,7 @@ def test_finance_mode(new_app, server):
     after = app.stored()["habits"]
     assert after[0]["bonus"] == before[0]["bonus"] and after[0]["value"] == before[0]["value"]
     app.click("[data-a=settings]", "[data-pick=finance][data-v=on]", "[data-a=close]")
-    assert app.total() == "$35.80 past year" and len(app.earned()) == 3
+    assert app.total() == "$35.84 past year" and len(app.earned()) == 3
 
 
 def test_monthly_amount_notice(new_app, server):
@@ -377,7 +377,7 @@ def test_done_by_week(new_app, server):
     assert [week.nth(n).get_attribute("title") for n in [51, 52]] == ["Dec 13 to Dec 19: 2 done", "Dec 20 to Dec 26: 1 done"]
     app.click("#app [data-v=earned]")
     app.page.reload()
-    assert total.inner_text() == "$5.37 past year"
+    assert total.inner_text() == "$5.38 past year"
     app.click("[data-a=alltime]", "#sheet [data-v=done]")
     assert app.page.locator("#sheet .total").inner_text() == "3 done all time"
     app.click("#sheet [data-v=earned]", "#sheet [data-a=close]", "[data-a=settings]", "[data-pick=finance][data-v=off]", "[data-a=close]")
@@ -428,9 +428,9 @@ def test_payouts(new_app, server):
     # a month that earns more after it was paid owes only the difference
     app = new_app(json.dumps({**plan(december(20), **bonus(50, pct=90)), "paid": {"2026-12": {"amount": 30, "on": "2027-01-01"}}}), now="2027-01-05T12:00:00")
     app.click(".top-card [data-a=payouts]")
-    assert rows()[1] == "December 2026 $5.80 to pay $35.80"
+    assert rows()[1] == "December 2026 $5.84 to pay $35.84"
     app.click("[data-paid='2026-12']")
-    assert app.stored()["paid"]["2026-12"]["amount"] == 35.80
+    assert app.stored()["paid"]["2026-12"]["amount"] == 35.84
 
 
 def test_by_weekday(new_app, server):
@@ -497,7 +497,7 @@ def test_priority_splits_the_total(new_app, server):
     app.click("[data-a=settings]", "[data-a=amount]")
     app.page.fill("[name=total]", "100")
     app.click("[data-pri=h2][data-v='3']", "[data-pri=h3][data-v='1']")
-    assert app.page.locator("[data-amt=h2]").inner_text() == "$37.50 · $1.34 per day"  # 3 of 8 parts, over 27.9 days
+    assert app.page.locator("[data-amt=h2]").inner_text() == "$37.50 · ~$1.34 per day"  # 3 of 8 parts, over 27.9 days
     assert amounts() == {"h1": 50}  # nothing changes before Save
     app.click(".info summary")
     text = app.page.locator("#info").inner_text()
@@ -591,6 +591,16 @@ def test_payouts_add_up_in_cents(new_app, server):
         assert app.earned()[1].startswith(f"${paid / 100:.2f} "), (d, paid, app.earned()[1])
         total += paid
     assert total == 10000
+
+
+def test_small_payouts_are_even(new_app, server):
+    app = new_app(json.dumps(plan(december(31), **bonus(1, pct=90))), now=MONTH_END)
+    paid = []
+    for d in december(31):
+        app.page.evaluate("d => document.querySelector(`.hm [data-day='${d}']`).click()", d)
+        paid.append(app.page.locator("#today .amt").inner_text())
+    assert set(paid[:28]) == {"$0.03", "$0.04"} and set(paid[28:]) == {"$0.00"}  # full after 28 days at 90%
+    assert sum(round(float(x[1:]) * 100) for x in paid) == 100
 
 
 def test_projects_pay(new_app, server):
@@ -707,7 +717,7 @@ def test_top_card(new_app, server):
     app = new_app(json.dumps(state), now="2026-12-23T12:00:00")
     height = lambda: app.page.locator(".top-card").bounding_box()["height"]
     today = height()
-    assert app.earned() == ["0 of 1 Day", "$0.00 of $1.79 Day", "0 of 5 Month · 1 more open", "0 of 1 Projects", "$5.37 of $50.00 December"]
+    assert app.earned() == ["0 of 1 Day", "$0.00 of $1.79 Day", "0 of 5 Month · 1 more open", "0 of 1 Projects", "$5.38 of $50.00 December"]
     app.click("[data-a=month]", "#today [data-t=w1]", "[data-a=projects]", "#today [data-t=o1]")
     assert app.earned()[0] == "0 of 1 Day" and app.earned()[2] == "1 of 5 Month"
     assert app.stored()["log"]["2026-12-23"] == ["w1", "o1"]
@@ -756,7 +766,7 @@ def test_win(new_app, server):
     cheer = app.page.locator(".cheer")
     app.click("[data-t=h1]")
     text = " ".join(cheer.inner_text().split())
-    assert text == "Today Complete 1 day streak Your daily habit is done. Best streak 26 days Full days in December 27 Done all time 27 Earned in December $48.33 Keep Going", text
+    assert text == "Today Complete 1 day streak Your daily habit is done. Best streak 26 days Full days in December 27 Done all time 27 Earned in December $48.39 Keep Going", text
     assert app.page.locator(".mt.win").count() == 2 and app.page.locator(".mt.full").count() == 2
     app.page.wait_for_timeout(700)  # let the check finish its animation
     gaps = app.page.evaluate("""[...document.querySelectorAll('.mt.full .mh')].map(m => {

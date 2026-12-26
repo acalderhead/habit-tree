@@ -136,10 +136,13 @@ const countTo = (h, k, m = k.slice(0, 7)) => { let n = 0; for (let d = LENGTH[ca
 /* a month's last week can run into the next month, so the month's last day shows its final count */
 const closing = k => +k.slice(8) === daysIn(k) ? add(k, 13) : k;
 const monthCount = (h, k) => countTo(h, closing(k), k.slice(0, 7));
-/* Each check-off pays the same whole number of cents, and every total adds up those payouts. The last one evens out the rounding, so a full month pays exactly its amount and never more. */
+/* The running total is rounded to the cent, and a check-off pays the difference. So payouts are whole cents, stay within a cent of each other, and add up to exactly the month's amount, never more. */
 const cents = x => Math.round(x * 100) / 100;
 const payRate = (amount, full) => cents(amount / full);
-const payTo = (amount, full, n) => n >= full - 1e-9 ? amount : Math.min(amount, cents(payRate(amount, full) * n));
+const payTo = (amount, full, n) => n >= full - 1e-9 ? amount : cents(amount * n / full);
+/* about marks a rate that is not a whole number of cents, since payouts then differ by a cent */
+const about = (amount, full) => Math.abs(payRate(amount, full) - amount / full) > 1e-9;
+const rate = (amount, full) => `${about(amount, full) ? "~" : ""}${money(payRate(amount, full))}`;
 const bonusTo = (h, k, n) => { const b = bonusOn(h, k); return b ? payTo(b.amount, fullCount(h, k), n) : 0; };
 /* A project's part of the month is split evenly over the tasks on its list that month, leaving out those finished earlier. Without tasks, marking it complete pays the whole part. */
 const monthTasks = (h, m) => (h.tasks || []).filter(t => t.from.slice(0, 7) <= m && !(t.done && t.done < m + "-01") && (!t.gone || t.gone.slice(0, 7) > m || (t.done && t.done <= t.gone)))
@@ -551,12 +554,12 @@ const monthBlock = h => {
   const b = bonusOn(h, day), pay = finance(); if (pay ? !b : !activeOn(h, day)) return "";
   const n = monthCount(h, day), full = fullCount(h, day), goal = Math.ceil(full - 1e-9), got = bonusTo(h, day, n), share = pay ? got / b.amount : Math.min(1, n / goal);
   return `<div class="sec"><div class="sh"><h3>${fmt(day, { month: "long" })}</h3><span>${pay ? `${money(got)} of ${money(b.amount)}` : `${n} of ${goal}`}</span></div><div class="bar"><i style="width:${share * 100}%"></i></div>
-  ${pay ? kv([["Done", `${n} of ${goal}`], ["Rate", `${money(payRate(b.amount, full))} per ${CADENCE[cadence(h)][1]}`]]) : ""}${pay && got >= b.amount ? `<p class="tip">Full amount reached.</p>` : ""}</div>`;
+  ${pay ? kv([["Done", `${n} of ${goal}`], ["Rate", `${rate(b.amount, full)} per ${CADENCE[cadence(h)][1]}`]]) : ""}${pay && got >= b.amount ? `<p class="tip">Full amount reached.</p>` : ""}</div>`;
 };
 const projectMonth = h => {
   const all = finance() ? payFor(h) : null; if (all === null) return "";
   const got = projectTo(h, day), n = monthTasks(h, day.slice(0, 7)).length;
-  return `<div class="sec"><div class="sh"><h3>${fmt(day, { month: "long" })}</h3><span>${money(got)} of ${money(all)}</span></div><div class="bar"><i style="width:${got / all * 100}%"></i></div>${kv([["Rate", n ? `${money(payRate(all, n))} per task` : "Paid when complete"]])}</div>`;
+  return `<div class="sec"><div class="sh"><h3>${fmt(day, { month: "long" })}</h3><span>${money(got)} of ${money(all)}</span></div><div class="bar"><i style="width:${got / all * 100}%"></i></div>${kv([["Rate", n ? `${rate(all, n)} per task` : "Paid when complete"]])}</div>`;
 };
 const habitPanel = h => {
   const g = S.groups.find(x => x.id === h.groupId), st = status(h, day), okr = isOkr(h), id = h.id, days = Object.keys(S.log).filter(k => k <= day && done(k, id)).length; /* the panel shows the item as of the day on screen */
@@ -674,15 +677,15 @@ const backedUp = () => { pref("backed", today()); settle(); };
 /* the total and priorities being edited; nothing is saved until Save */
 let plan = null;
 const planRows = () => { const parts = split(plan.total, plan.hs.map(h => plan.pri[h.id])); const tasks = h => monthTasks(h, today().slice(0, 7)).length;
-  return plan.hs.map((h, i) => isOkr(h) ? `${money(parts[i])} · ${tasks(h) ? `${money(payRate(parts[i], tasks(h)))} per task` : "when complete"}` : `${money(parts[i])} · ${money(payRate(parts[i], fullCount(h, today())))} per ${CADENCE[cadence(h)][1]}`); };
+  return plan.hs.map((h, i) => isOkr(h) ? `${money(parts[i])} · ${tasks(h) ? `${rate(parts[i], tasks(h))} per task` : "when complete"}` : `${money(parts[i])} · ${rate(parts[i], fullCount(h, today()))} per ${CADENCE[cadence(h)][1]}`); };
 /* how the amounts come about, with the first habit on the list as the example */
 const infoHtml = () => {
   const h = plan.hs.find(x => !isOkr(x)) || plan.hs[0], i = plan.hs.indexOf(h), all = plan.hs.reduce((t, x) => t + plan.pri[x.id], 0), amount = split(plan.total, plan.hs.map(x => plan.pri[x.id]))[i], full = fullCount(h, today()), unit = CADENCE[cadence(h)][1];
-  const example = plan.total && !isOkr(h) ? `<div class="ex"><b>${esc(h.name)}, ${plan.pri[h.id] === BOOST ? "boosted" : `${PRIORITY[plan.pri[h.id]].toLowerCase()} priority`}</b><span>${money(plan.total)} × ${plan.pri[h.id]} ÷ ${all} parts = ${money(amount)}</span><span>${money(amount)} ÷ ${+full.toFixed(2)} = ${money(payRate(amount, full))} per ${unit}</span></div>` : "";
+  const example = plan.total && !isOkr(h) ? `<div class="ex"><b>${esc(h.name)}, ${plan.pri[h.id] === BOOST ? "boosted" : `${PRIORITY[plan.pri[h.id]].toLowerCase()} priority`}</b><span>${money(plan.total)} × ${plan.pri[h.id]} ÷ ${all} parts = ${money(amount)}</span><span>${money(amount)} ÷ ${+full.toFixed(2)} ${about(amount, full) ? "≈" : "="} ${money(payRate(amount, full))} per ${unit}</span></div>` : "";
   return `<ol><li>Each item gets parts of the total: ${BOOST} if boosted, 3 for high, 2 for medium, and 1 for low.</li>
   <li>A habit's amount is divided by how often it must be done. With ${tolerance()}% tolerance, that is ${goalPct()}% of the month, unless the habit has its own goal.</li>
   <li>A project's amount is split evenly over its tasks for the month. Without tasks, it pays when complete.</li>
-  <li>Each payout is rounded to the cent. The last one evens out the rounding, and nothing pays past its full amount.</li></ol>${example}`;
+  <li>Payouts are whole cents, so the same habit can pay a cent more on some days. They add up to exactly its amount, and never more.</li></ol>${example}`;
 };
 const showPlan = () => { sheet.querySelector("#info").innerHTML = infoHtml(); showRows(); };
 const showRows = () => planRows().forEach((x, i) => { sheet.querySelector(`[data-amt="${plan.hs[i].id}"]`).textContent = plan.total ? x : ""; });

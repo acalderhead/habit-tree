@@ -10,7 +10,7 @@ Personal, mobile-first habit tracker. Static PWA on GitHub Pages: no build step,
 - Keep existing `habitTree.v1` data and old backups loading. New fields are optional, and `valid()` accepts their absence.
 - When you add a field, update `valid()`. It guards both load and import: too loose and a bad backup breaks the app, too strict and real data gets set aside.
 - Past earnings do not change when a habit's value changes. Read values with `valueOn(habit, day)`, never `habit.value`, for anything tied to a date.
-- A monthly bonus is a ceiling, never exceeded. `bonusTo()` applies the cap. Each check-off pays a whole number of cents, totals add up those payouts, and the last payout evens out the rounding. A new amount is stored under the current month, so earlier months keep theirs.
+- A monthly bonus is a ceiling, never exceeded. `bonusTo()` applies the cap. The running total is rounded to the cent and a check-off pays the difference, so payouts are whole cents, differ by a cent at most, and add up to the month's amount. A rate that is not a whole number of cents is shown with "~". A new amount is stored under the current month, so earlier months keep theirs.
 - Inactive habits never count against the user: they have no status, no due count, and no bonus.
 - A first visit starts empty. All data stays in the visitor's own browser.
 - Keep personal data out of the repository. `starter.json` is ignored by git, and GitHub Pages is public.
