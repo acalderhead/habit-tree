@@ -211,6 +211,9 @@ h3{font-size:15px;font-weight:600;margin:0}
 .pri li{border:0;min-height:56px}
 .pri .pick{flex:none;margin:0}
 .pri .pick button{padding:0 var(--s2);min-height:36px}
+.pri .pick .up{flex:0 0 34px;padding:0;display:grid;place-items:center}
+.up svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pick .up[aria-pressed=true]{color:var(--acc)}
 @media(max-width:359px){.pri li{flex-wrap:wrap;gap:var(--s1);padding-bottom:var(--s3)}.pri .tn,.pri .pick{flex:1 0 100%}}
 .mg.in{padding-left:var(--s4)}
 /* the calculation, opened from the info mark */

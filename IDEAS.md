@@ -4,7 +4,6 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 
 ## Open
 
-- **Boosted items.** Let the larger of two items or 15% of the plan count for more than High. In a simulation, a boost of 1.5 times High put money where it belonged about as well as five priority levels. Twice High helped only slightly, and three times or more was worse than no boost.
 - **Custom colors.** Choose the app's colors. Undecided: one accent color, a color per group, or both. Blue, orange, and red already mean on track, at risk, and off track, so custom colors need to stay clear of those.
 - **Guided tour.** On first use, a popover highlights one icon or card at a time and explains it. Best built after the screens settle, since each change to a screen changes the tour. It needs a way to skip it and to replay it from Settings.
 - **Settle on releases.** Once the design settles, move to numbered versions, with one branch per change and a short list of what changed. Work already happens on its own branch, and the live site changes only on request. The version number today is internal and is not shown anywhere.

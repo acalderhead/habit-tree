@@ -42,7 +42,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 { v: 1, sample: bool, title?, about?, finance?, tolerance?, paid?, budget?,
   groups:   [{ id, name, order, archived, parent?, archivedOn?, about?, areas?: [{ name, about? }] }],
   habits:   [{ id, name, groupId, value, order, archived, created, archivedOn?, past?,
-               kind?, cadence?, spans?, bonus?, area?, about?, code?, due?, follows?, tasks?, finished?, priority? }],
+               kind?, cadence?, spans?, bonus?, area?, about?, code?, due?, follows?, tasks?, finished?, priority?, boost? }],
   log:      { "YYYY-MM-DD": [habitId, ...] },
   reports?: { "YYYY-MM-DD": { habitId: { note?, pct? } } } }
 ```
@@ -66,6 +66,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 - Projects share the total too. A project's part is split over the tasks on its list that month (`monthTasks()`), leaving out tasks finished earlier, and tolerance does not apply. Without tasks, marking it complete pays the whole part. A project with nothing left to do takes no part.
 - How Amounts Are Calculated, in the Monthly Amount sheet, explains the method with a live example. Keep it true when the method changes.
 - `priority`: 1 low, 2 medium (the default), 3 high. High gets three parts of the total, medium two, low one. Nobody types an amount for a single item.
+- `boost`: the one month (`"YYYY-MM"`) in which the item counts as 4.5 parts, 1.5 times high. `priority` stays as it was and applies again afterward. A notification says when boosts have ended. The limit is two items, or 15% of the items sharing the total if that is more. It is checked when a boost is added, so a boost already set stays if the plan shrinks.
 - `paid`: `{ "YYYY-MM": { amount, on } }`, the months marked as paid out. If a month earns more afterward, the difference shows as still to pay.
 - `sample`: true only in data from versions that started with sample habits. Settings still offers to clear it.
 
@@ -81,7 +82,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 
 - Page order: progress card, Today, Activity with its weekly line, tree. The page is one scroll, with no separate views.
 - Today shows one kind at a time: Day, Month (longer cadences), or Projects, in the tree's order. It opens on Day. Its title follows the choice: Today or the weekday, the month's name, or Projects. The Month and Projects links on the top card switch it and scroll to it.
-- Notifications open from a bell, which is left of the other icons and there only while something waits. There are four kinds: set a monthly amount, pay yourself for finished months, back up (a week after the first check-off, then every 30 days), and new features (`NEWS`). Each goes away once handled. Not Now hides one for 7 days. What was hidden and the last backup are saved on the device, in `habitTree.notices` and `habitTree.backed`.
+- Notifications open from a bell, which is left of the other icons and there only while something waits. There are five kinds: set a monthly amount, pay yourself for finished months, choose new boosts, back up (a week after the first check-off, then every 30 days), and new features (`NEWS`). Each goes away once handled. Not Now hides one for 7 days. What was hidden and the last backup are saved on the device, in `habitTree.notices` and `habitTree.backed`.
 - Payouts opens from the month's name on the top card.
 - Days You Miss Most has its own link under Activity. It counts daily habits only, up to yesterday.
 - The bell reminds about every unpaid month in the past year. It cannot reach a phone while the app is closed.

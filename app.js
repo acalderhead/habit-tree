@@ -52,7 +52,7 @@ const valid = s => isObj(s) && s.v === 1 && isObj(s.log) && Array.isArray(s.grou
   && s.groups.every(g => isItem(g) && optional(g.about, isText) && optional(g.parent, isText) && optional(g.areas, isAreas))
   && s.habits.every(h => isItem(h) && Number.isFinite(h.value) && isDay(h.created)
     && optional(h.past, a => Array.isArray(a) && a.every(p => isObj(p) && isDay(p.to) && Number.isFinite(p.value)))
-    && optional(h.kind, x => x === "okr") && optional(h.cadence, x => x in CADENCE) && optional(h.spans, isSpans) && optional(h.tasks, isTasks) && optional(h.finished, x => x === "" || isDay(x)) && optional(h.bonus, isBonus) && optional(h.priority, x => x in PRIORITY)
+    && optional(h.kind, x => x === "okr") && optional(h.cadence, x => x in CADENCE) && optional(h.spans, isSpans) && optional(h.tasks, isTasks) && optional(h.finished, x => x === "" || isDay(x)) && optional(h.bonus, isBonus) && optional(h.priority, x => x in PRIORITY) && optional(h.boost, x => isText(x) && /^\d{4}-\d\d$/.test(x))
     && [h.area, h.about, h.code].every(x => optional(x, isText)) && optional(h.due, isDay) && optional(h.follows, isId))
   && Object.entries(s.log).every(([k, ids]) => isDay(k) && Array.isArray(ids) && ids.every(isId))
   && optional(s.reports, r => isObj(r) && Object.entries(r).every(([k, x]) => isDay(k) && isObj(x) && Object.entries(x).every(([id, y]) => isId(id) && isReport(y))));
@@ -179,13 +179,17 @@ const split = (total, parts) => {
   const all = parts.reduce((a, b) => a + b, 0), whole = Math.round(total * 100); let sum = 0, given = 0;
   return parts.map(p => { sum += p; const to = Math.round(whole * sum / all), part = to - given; given = to; return part / 100; });
 };
-const priority = h => h.priority || 2;
+/* A boosted item counts 1.5 times as much as high, for the month in `boost` only. Its own priority stays for the months after. At most two items, or 15% of those sharing the total if that is more. */
+const BOOST = 4.5, boostCap = n => Math.max(2, Math.floor(n * 0.15));
+const priority = (h, m = today().slice(0, 7)) => h.boost === m ? BOOST : h.priority || 2;
+const boosted = h => priority(h) === BOOST;
+const setPriority = (h, v) => { if (v === BOOST) h.boost = today().slice(0, 7); else { h.priority = v; if (boosted(h)) delete h.boost; } };
 /* S.budget is { amount, through }: the monthly total, and the last month it was split for. Each habit's part is stored in h.bonus, so earlier months never change. Runs on every save. */
 const allocate = () => {
   const b = S.budget, now = today().slice(0, 7); if (!b || b.through > now) return;
   for (let m = b.through; m <= now; m = add(m + "-28", 7).slice(0, 7)) {
     if (m === b.through && m !== now) continue;
-    const k = m === now ? today() : `${m}-${daysIn(m)}`, hs = S.habits.filter(h => shares(h, k)), parts = split(b.amount, hs.map(priority));
+    const k = m === now ? today() : `${m}-${daysIn(m)}`, hs = S.habits.filter(h => shares(h, k)), parts = split(b.amount, hs.map(h => priority(h, m)));
     hs.forEach((h, i) => setAmount(h, parts[i], m));
     S.habits.forEach(h => { if (bonusOn(h, k) && !hs.includes(h)) setAmount(h, 0, m); });
   }
@@ -591,6 +595,7 @@ const formSheet = (kind, id, activate) => {
   const isH = kind === "habit", x = id ? (isH ? S.habits : S.groups).find(o => o.id === id) : null;
   if (!groups().length && isH) return formSheet("group");
   open = { type: "form", kind, id, activate, back: open && open.type === "manage" ? "manage" : "node" };
+  const canBoost = sharing().filter(h => boosted(h) && h !== x).length < boostCap(sharing().length);
   const b = x && isH ? goalOn(x, today()) || {} : {}, opt = (v, label, on) => `<option value="${v}"${on ? " selected" : ""}>${label}</option>`;
   show(`<div class="shd"><h2>${activate ? "Activate" : x ? "Edit" : "New"} ${isH ? "Habit" : "Group"}</h2>${X_BTN}</div>
   <form id="f" data-kind="${x && x.kind || "kpi"}"><label class="f">Name<input name="name" required maxlength="60" value="${x ? esc(x.name) : ""}" autocomplete="off"></label>
@@ -602,7 +607,7 @@ const formSheet = (kind, id, activate) => {
   <label class="f kpi">Cadence<select name="cadence">${Object.entries(CADENCE).map(([k, v]) => opt(k, v[0], x && cadence(x) === k)).join("")}</select></label>
   <label class="f okr">Due<input name="due" type="date" value="${x && x.due || ""}"></label></div>
   ${activate || !x || openSpan(x) ? `<label class="f">Start Date<input name="from" type="date" required value="${x && !activate ? openSpan(x).from : today()}"></label>` : ""}
-  ${finance() ? `<label class="f">Priority<select name="priority">${Object.entries(PRIORITY).map(([k, v]) => opt(k, v, +k === (x ? priority(x) : 2))).join("")}</select></label><div class="kpi"><div class="two"><label class="f">Full Amount At<input name="full" type="number" inputmode="decimal" min="1" step="any" value="${b.days || b.pct || goalPct()}"></label>
+  ${finance() ? `<label class="f">Priority<select name="priority">${Object.entries(PRIORITY).map(([k, v]) => opt(k, v, +k === (x ? priority(x) : 2))).join("")}${(x && boosted(x)) || canBoost ? opt(BOOST, `Boosted in ${fmt(today(), { month: "long" })}`, x && boosted(x)) : ""}</select></label><div class="kpi"><div class="two"><label class="f">Full Amount At<input name="full" type="number" inputmode="decimal" min="1" step="any" value="${b.days || b.pct || goalPct()}"></label>
   <label class="f">Measured In<select name="unit">${opt("pct", "% of the month", !b.days)}${opt("days", "Times done", b.days)}</select></label></div></div>
   <p class="tip">${S.budget ? "A higher priority gets a larger part of the monthly amount." : "Priority sets the amount once you set a monthly amount in Settings."} Applies from ${fmt(today(), { month: "long" })} on.</p>` : ""}
   ${finance() && x && (x.value || x.past) ? `<label class="f">Value per Day ($)<input name="value" type="number" inputmode="decimal" min="0" step="0.25" required value="${x.value}"></label>` : ""}` : ""}
@@ -652,6 +657,8 @@ const notices = () => {
   /* every finished month that is still unpaid, for a year back */
   const unpaid = finance() && !S.sample ? [...new Set(last12)].map(m => [m, owed(m)]).filter(x => x[1]) : [];
   if (unpaid.length) list.push({ id: `pay-${unpaid[0][0]}`, title: `Pay Yourself for ${unpaid.length > 1 ? `${unpaid.length} Months` : fmt(unpaid[0][0] + "-01", { month: "long" })}`, text: `${money(unpaid.reduce((a, x) => a + x[1], 0))} earned and not yet paid.`, yes: unpaid.length > 1 ? `data-a="payouts">See Months` : `data-paid="${unpaid[0][0]}">Mark Paid` });
+  /* boosts end with their month; said once, in the month after */
+  if (finance() && S.budget && !S.sample && S.habits.some(h => h.boost === last12[0]) && !S.habits.some(boosted)) list.push({ id: `boost-${t.slice(0, 7)}`, no: `data-got="boost-${t.slice(0, 7)}">Got It`, title: `Choose Boosts for ${fmt(t, { month: "long" })}`, text: "Last boosts have ended. Those items are back to their own priority.", yes: `data-a="amount">Choose` });
   if (!S.sample && first && (last ? add(last, 30) <= t : add(first, 7) <= t)) list.push({ id: "backup", title: "Back Up Your Data", text: `${last ? `Your last backup was ${short(last)}.` : "You have not made a backup yet."} Your data is only on this device.`, yes: `data-a="${canShare() ? "share" : "export"}">${framed ? "Copy Backup" : "Back Up"}` });
   NEWS.filter(x => !x.if || x.if()).forEach(x => list.push({ ...x, no: `data-got="${x.id}">Got It`, yes: `data-got="${x.id}" data-a="${x.act}">${x.label}` }));
   return list.filter(x => !(off[x.id] > t));
@@ -671,8 +678,8 @@ const planRows = () => { const parts = split(plan.total, plan.hs.map(h => plan.p
 /* how the amounts come about, with the first habit on the list as the example */
 const infoHtml = () => {
   const h = plan.hs.find(x => !isOkr(x)) || plan.hs[0], i = plan.hs.indexOf(h), all = plan.hs.reduce((t, x) => t + plan.pri[x.id], 0), amount = split(plan.total, plan.hs.map(x => plan.pri[x.id]))[i], full = fullCount(h, today()), unit = CADENCE[cadence(h)][1];
-  const example = plan.total && !isOkr(h) ? `<div class="ex"><b>${esc(h.name)}, ${PRIORITY[plan.pri[h.id]].toLowerCase()} priority</b><span>${money(plan.total)} × ${plan.pri[h.id]} ÷ ${all} parts = ${money(amount)}</span><span>${money(amount)} ÷ ${+full.toFixed(2)} = ${money(payRate(amount, full))} per ${unit}</span></div>` : "";
-  return `<ol><li>Each item gets parts of the total: 3 for high, 2 for medium, and 1 for low.</li>
+  const example = plan.total && !isOkr(h) ? `<div class="ex"><b>${esc(h.name)}, ${plan.pri[h.id] === BOOST ? "boosted" : `${PRIORITY[plan.pri[h.id]].toLowerCase()} priority`}</b><span>${money(plan.total)} × ${plan.pri[h.id]} ÷ ${all} parts = ${money(amount)}</span><span>${money(amount)} ÷ ${+full.toFixed(2)} = ${money(payRate(amount, full))} per ${unit}</span></div>` : "";
+  return `<ol><li>Each item gets parts of the total: ${BOOST} if boosted, 3 for high, 2 for medium, and 1 for low.</li>
   <li>A habit's amount is divided by how often it must be done. With ${tolerance()}% tolerance, that is ${goalPct()}% of the month, unless the habit has its own goal.</li>
   <li>A project's amount is split evenly over its tasks for the month. Without tasks, it pays when complete.</li>
   <li>Each payout is rounded to the cent. The last one evens out the rounding, and nothing pays past its full amount.</li></ol>${example}`;
@@ -684,9 +691,9 @@ const amountSheet = () => {
   plan = { total, hs: groups(true).flatMap(g => all.filter(h => h.groupId === g.id).sort((a, b) => a.order - b.order)), pri: Object.fromEntries(all.map(h => [h.id, priority(h)])) };
   show(`<div class="shd"><h2>Monthly Amount</h2>${X_BTN}</div>
   <form id="total"><label class="f">Total per Month ($)<input name="total" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${total ? total.toFixed(2) : ""}"></label>
-  <h3>Priority</h3><p class="tip">A higher priority gets a larger part. Applies from ${fmt(today(), { month: "long" })} on.${total && !S.budget ? " Saving replaces the amounts set now." : ""}</p>
+  <h3>Priority</h3><p class="tip">A higher priority gets a larger part. The arrow boosts up to ${boostCap(plan.hs.length)} items above High for ${fmt(today(), { month: "long" })} only. Priorities apply from ${fmt(today(), { month: "long" })} on.${total && !S.budget ? " Saving replaces the amounts set now." : ""}</p>
   <details class="info"><summary><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.01"/></svg>How Amounts Are Calculated</summary><div id="info"></div></details>
-  <ul class="ml pri">${plan.hs.map(h => `<li><span class="tn">${esc(h.name)}<span class="sub" data-amt="${h.id}"></span></span><span class="pick" role="group" aria-label="Priority: ${esc(h.name)}">${Object.entries(PRIORITY).map(([k, v]) => `<button type="button" data-pri="${h.id}" data-v="${k}" aria-pressed="${+k === plan.pri[h.id]}">${v}</button>`).join("")}</span></li>`).join("")}</ul>
+  <ul class="ml pri">${plan.hs.map(h => `<li><span class="tn">${esc(h.name)}<span class="sub" data-amt="${h.id}"></span></span><span class="pick" role="group" aria-label="Priority: ${esc(h.name)}">${Object.entries(PRIORITY).map(([k, v]) => `<button type="button" data-pri="${h.id}" data-v="${k}" aria-pressed="${+k === plan.pri[h.id]}">${v}</button>`).join("")}<button type="button" class="up" data-pri="${h.id}" data-v="${BOOST}" aria-pressed="${plan.pri[h.id] === BOOST}" aria-label="Boosted" title="Boosted"><svg viewBox="0 0 24 24"><path d="M12 19V6M6 11.5L12 5.5l6 6"/></svg></button></span></li>`).join("")}</ul>
   <div class="btns foot"><button class="btn p" type="submit">Save</button></div></form>`);
   showPlan(); if (!total) sheet.querySelector("input").focus({ preventScroll: true });
 };
@@ -803,7 +810,11 @@ document.addEventListener("click", e => {
   if (d.pick === "filter") { filter = d.v; return render(); }
   if (d.month) { const f = parse(open.first); f.setMonth(f.getMonth() + +d.month); return calendarSheet(dkey(f)); }
   if (d.t) return toggle(d.t);
-  if (d.pri) { plan.pri[d.pri] = +d.v; sheet.querySelectorAll(`[data-pri="${d.pri}"]`).forEach(x => x.setAttribute("aria-pressed", x === b)); return showPlan(); }
+  if (d.pri) {
+    const cap = boostCap(plan.hs.length);
+    if (+d.v === BOOST && plan.pri[d.pri] !== BOOST && plan.hs.filter(h => plan.pri[h.id] === BOOST).length >= cap) return toast(`Up to ${cap} items can be boosted.`);
+    if (+d.v === BOOST && plan.pri[d.pri] === BOOST) return sheet.querySelector(`[data-pri="${d.pri}"][data-v="${S.habits.find(h => h.id === d.pri).priority || 2}"]`).click(); /* off again */
+    plan.pri[d.pri] = +d.v; sheet.querySelectorAll(`[data-pri="${d.pri}"]`).forEach(x => x.setAttribute("aria-pressed", x === b)); return showPlan(); }
   if (d.later) { snooze(d.later, add(today(), 7)); return settle(); }
   if (d.got) { snooze(d.got, NEVER); settle(); if (!d.a) return; }
   if (d.paid) { togglePaid(d.paid); settle(); return open && open.type === "payouts" ? payoutSheet(true) : undefined; }
@@ -882,7 +893,7 @@ const saveHabit = (f, id, activate) => {
   Object.assign(h, { name: text("name"), groupId: gid });
   const set = (k, v) => { if (v) h[k] = v; else delete h[k]; };
   set("area", text("area")); set("about", text("about")); set("kind", okr && "okr"); set("due", okr && f.get("due"));
-  if (f.has("priority")) h.priority = +f.get("priority");
+  if (f.has("priority")) setPriority(h, +f.get("priority"));
   if (!okr) { h.cadence = f.get("cadence"); const unit = f.get("unit"); if (f.has("full")) setBonus(h, (goalOn(h, today()) || { amount: 0 }).amount, unit, Math.min(unit === "pct" ? 100 : 31, Math.max(1, +f.get("full") || goalPct()))); }
   const from = f.get("from"), now = openSpan(h);
   if (from && (activate || (now && now.from !== from))) setStart(h, from);
@@ -892,7 +903,7 @@ document.addEventListener("submit", e => {
   e.preventDefault();
   if (e.target.id === "report") return saveReport(e.target);
   if (e.target.id === "addtask") return addTask(e.target);
-  if (e.target.id === "total") { const back = open.back; plan.hs.forEach(h => { h.priority = plan.pri[h.id]; }); S.budget = { amount: Math.round(+e.target.total.value * 100) / 100, through: today().slice(0, 7) }; save(); render(); return back ? settingsSheet() : close(); }
+  if (e.target.id === "total") { const back = open.back; plan.hs.forEach(h => setPriority(h, plan.pri[h.id])); S.budget = { amount: Math.round(+e.target.total.value * 100) / 100, through: today().slice(0, 7) }; save(); render(); return back ? settingsSheet() : close(); }
   if (e.target.id !== "f") return;
   const f = new FormData(e.target), { kind, id, activate, back } = open, name = f.get("name").trim(); if (!name) return;
   if (kind === "group") {

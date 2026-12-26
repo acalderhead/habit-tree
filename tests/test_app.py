@@ -522,6 +522,49 @@ def test_priority_splits_the_total(new_app, server):
     assert amounts() == december_amounts and app.stored()["budget"] == {"amount": 100, "through": "2027-02"}
 
 
+def test_priority_boost(new_app, server):
+    state = plan([])
+    base = state["habits"][0]
+    state["habits"] += [{**base, "id": f"h{n}", "name": f"Item {n}", "order": n} for n in (2, 3, 4)]
+    app = new_app(json.dumps(state), now="2026-12-21T12:00:00")
+    page = app.page
+    pressed = lambda i: page.locator(f"[data-pri={i}][aria-pressed=true]").get_attribute("data-v")
+    app.click("[data-a=settings]", "[data-a=amount]")
+    page.fill("[name=total]", "100")
+    app.click("[data-pri=h1][data-v='4.5']", ".info summary")
+    assert "Walk, boosted" in page.locator("#info").inner_text() and "× 4.5 ÷ 10.5 parts = $42.86" in page.locator("#info").inner_text()
+    app.click("[data-pri=h2][data-v='4.5']", "[data-pri=h3][data-v='4.5']")
+    assert "Up to 2 items" in page.locator("#toast").inner_text() and pressed("h3") == "2"  # the limit
+    app.click("[data-pri=h2][data-v='1']", "[data-pri=h3][data-v='4.5']", "[type=submit]")
+    habits = lambda: app.stored()["habits"]
+    assert [(h.get("priority", 2), h.get("boost")) for h in habits()] == [(2, "2026-12"), (1, None), (2, "2026-12"), (2, None)]
+    assert round(sum(h["bonus"]["2026-12"]["amount"] for h in habits()), 2) == 100 and habits()[0]["bonus"]["2026-12"]["amount"] == 37.5
+
+    # the form follows the same limit
+    options = lambda: page.locator("[name=priority] option").all_inner_texts()
+    app.click("[data-a=close]", ".tree [data-h=h4]", "[data-edit=h4]")
+    assert options() == ["Low", "Medium", "High"]
+    app.click("[data-a=close]", ".tree [data-h=h1]", "[data-edit=h1]")
+    assert options()[-1] == "Boosted in December" and page.locator("[name=priority]").input_value() == "4.5"
+    page.select_option("[name=priority]", "3")
+    app.click("[type=submit]", "[data-a=close]")
+    assert "boost" not in habits()[0] and habits()[0]["priority"] == 3
+
+    # a boost ends with its month, and December keeps its amounts
+    amounts = lambda m: [h["bonus"][m]["amount"] for h in habits()]
+    december = amounts("2026-12")
+    page.clock.set_fixed_time("2027-01-02T12:00:00")
+    page.reload()
+    assert amounts("2026-12") == december and amounts("2027-01") == [37.5, 12.5, 25, 25]
+    app.click(".bell", "[id^=note-boost] [data-a=amount]")
+    assert pressed("h3") == "2"
+    app.click("[data-pri=h3][data-v='4.5']", "[data-pri=h3][data-v='4.5']")
+    assert pressed("h3") == "2"  # a second tap takes the boost off
+    app.click("[data-pri=h4][data-v='4.5']", "[type=submit]")
+    assert habits()[3]["boost"] == "2027-01"
+    assert page.locator("[id^=note-boost]").count() == 0
+
+
 def test_paused_habit_keeps_its_part(new_app, server):
     state = plan(december(10))
     state["habits"].append({**state["habits"][0], "id": "h2"})
