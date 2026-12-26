@@ -14,6 +14,7 @@ The new look is being worked out on samples before it goes into the app. Punch i
 - **Changing the current month.** Decide which edits are allowed and what they do to the commitment, including whether items can join or leave during the month.
 - **Editing the plan.** Show how more cleanly.
 - **Committing again.** Decide how to show it, if at all.
+- **Icons for the tabs.** Replace the names Punch, Planning, Progress, and Settings with icons. Screen readers still need the names. Undecided: which icon stands for each.
 - **Anything else.** Look over Planning once more for what this list misses.
 
 ## Open
