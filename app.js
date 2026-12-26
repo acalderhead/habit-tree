@@ -608,7 +608,7 @@ const settingsTab = () => {
   return section("You", [`<div class="r two"><span>Preferred Name</span><span class="ed"><input name="me" maxlength="${NAME_MAX}" value="${esc(S.me || "")}" aria-label="Preferred Name" autocomplete="off" enterkeyhint="done" ${naming ? "" : `readonly tabindex="-1"`}><button type="button" data-a="${naming ? "named" : "rename"}" aria-label="${naming ? "Done" : "Edit Preferred Name"}">${naming ? CHECK : PENCIL}</button></span></div>`])
     + section("Plan", [flip("finance", "Finance Mode", finance(), "Off hides every dollar amount. Nothing is deleted.")])
     + section("Appearance", pick("theme", "Appearance", [["light", "Light"], ["dark", "Dark"], ["auto", "Match Device"]], pref("theme") || "auto"))
-    + section("Notifications", [...reminders().map(([id, label]) => flip(id, label, reminds(id))), flip("cheer", "Celebrations", cheers(), "A short message when you reach a goal.")])
+    + section("Notifications", [...reminders().map(([id, label]) => flip(id, label, reminds(id))), flip("cheer", "Celebrations", cheers(), "A message appears when a day or month is complete.")])
     + section("Help", [row("How It Works", "guide"), row("About", "about", `Version ${VERSION}`)])
     + section("Your Data", [
       canShare() && row("Share Backup", "share"), row("Export Backup", "export"), row("Import Backup", "import"),
