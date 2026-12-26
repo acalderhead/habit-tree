@@ -73,7 +73,7 @@ h2{font-size:17px;font-weight:600;margin:0}
 .sh-on.fill{fill:var(--on)}.sh-risk.fill{fill:var(--risk)}.sh-late.fill{fill:var(--late)}.sh-full.fill{fill:var(--full)}.sh-open.fill{fill:var(--open)}.sh-off.fill{fill:var(--off)}
 .ck{fill:none;stroke:var(--card);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .nl{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:var(--s2);border:0;padding:0 var(--s1) 0 0;background:none;text-align:start;line-height:1.25;cursor:pointer}
-.nl .nm{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.nl .nm{flex:1;min-width:0;padding-bottom:2px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .nl .v{color:var(--mute);font-size:13px}
 .dim .nl{font-size:13px;color:var(--mute)}
 .hn.sel .nm{font-weight:600;color:var(--ink)}
@@ -86,6 +86,8 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .pick{display:flex;gap:2px;padding:2px;margin-bottom:var(--s3);border-radius:10px;background:var(--bg)}
 .pick button{flex:1;min-height:40px;border:1px solid transparent;border-radius:8px;padding:0 var(--s1);background:none;color:var(--mute);font-size:13px;white-space:nowrap;cursor:pointer}
 .pick [aria-pressed=true]{background:var(--card);border-color:var(--line);color:var(--ink)}
+h3+.pick{margin:var(--s2) 0}
+h3+.tip{margin-top:var(--s1)}
 /* heatmap + bars */
 .sh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:var(--s3)}
 .sh span{color:var(--mute);font-size:13px}

@@ -39,7 +39,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 ## Data
 
 ```
-{ v: 1, sample: bool, title?, about?,
+{ v: 1, sample: bool, title?, about?, finance?,
   groups:   [{ id, name, order, archived, archivedOn?, about?, areas?: [{ name, about? }] }],
   habits:   [{ id, name, groupId, value, order, archived, created, archivedOn?, past?,
                kind?, cadence?, spans?, bonus?, area?, about?, code?, due?, follows?, tasks?, finished? }],
@@ -59,6 +59,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 - `past`: earlier values, oldest first, as `{ to, value }`. `to` is the last day that value applied.
 - `archivedOn`: first day the item is hidden. Items archived before this field existed do not have it.
 
+- `finance`: false hides every dollar amount. Amounts stay in the data and still set each habit's goal, and saving a form must not clear them. Travels with a backup.
 - `sample`: true only in data from versions that started with sample habits. Settings still offers to clear it.
 
 ## Status

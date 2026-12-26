@@ -312,6 +312,28 @@ def test_old_percent_reports_still_load(new_app, server):
     assert app.stored()["reports"]["2026-12-10"]["h1"] == {"note": "New", "pct": 60}
 
 
+def test_finance_mode(new_app, server):
+    app = new_app(json.dumps(plan(december(20), **bonus(50, pct=90))), now="2026-12-21T12:00:00")
+    page = app.page
+    before = app.stored()["habits"]
+    assert len(app.earned()) == 3 and "$" in page.locator("#app").inner_text()
+    app.click("[data-a=settings]", "[data-pick=finance][data-v=off]", "[data-a=close]")
+    page.reload()
+    assert app.earned() == ["0 of 1 Day"]
+    assert "$" not in page.locator("#app").inner_html()
+    app.click("[data-h=h1]")
+    assert "20 of 28" in page.locator("#sheet").inner_text()
+    app.click("[data-edit=h1]")
+    assert "$" not in page.locator("#sheet").inner_html()
+    app.click("[type=submit]")  # saving without the amount field must not clear the amount
+    assert "$" not in page.locator("#sheet").inner_html()
+    app.click("[data-a=close]")
+    after = app.stored()["habits"]
+    assert after[0]["bonus"] == before[0]["bonus"] and after[0]["value"] == before[0]["value"]
+    app.click("[data-a=settings]", "[data-pick=finance][data-v=on]", "[data-a=close]")
+    assert app.total() == "$35.84 past year" and len(app.earned()) == 3
+
+
 def test_today_list(new_app, server):
     state = plan([])
     base = state["habits"][0]
