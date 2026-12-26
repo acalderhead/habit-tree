@@ -1082,6 +1082,14 @@ def test_plan_values_are_edited_in_place(new_app, server):
     assert len(right) == 2 and right[0] == right[1]
 
 
+def test_dropdown_choices_are_readable(new_app, server):
+    app = new_app(json.dumps(plan([], **bonus(50, pct=90))), now="2026-12-23T12:00:00")
+    for theme in ["light", "dark"]:
+        app.click("[data-tab=settings]", f"[data-pick=theme][data-v={theme}]", "[data-tab=month]")
+        text, paper = app.page.evaluate("(() => { const s = getComputedStyle(document.querySelector('[name=tolerance] option')); return [s.color, s.backgroundColor].map(c => c.match(/[\\d.]+/g).map(Number)) })()")
+        assert len(paper) == 3 and abs(sum(text) - sum(paper)) > 450, (theme, text, paper)  # solid, and far apart
+
+
 def test_due_soon(new_app, server):
     def side(now, days=(), **fields):
         app = new_app(json.dumps(plan(days, **fields)), now=f"{now}T12:00:00")
