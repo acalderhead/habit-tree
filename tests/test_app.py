@@ -50,6 +50,7 @@ class App:
     def __init__(self, browser, url, raw=None, width=375, now=None, ticking=None):
         context = browser.new_context(viewport={"width": width, "height": 812}, accept_downloads=True)
         self.page = context.new_page()
+        self.page.set_default_timeout(8000)
         self.errors = []
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         if now:
@@ -251,8 +252,10 @@ def test_status(new_app, server):
         return new_app(json.dumps(state), now=now).page.locator(".tree .mk").first.get_attribute("aria-label").split(", ")[-1]
 
     assert label(plan(december(19))) == "On track"
-    assert label(plan(december(14))) == "At risk"
-    assert label(plan(december(10))) == "Off track"
+    assert label(plan(december(18))) == "At risk"  # yesterday was missed; today is not over yet
+    assert label(plan(december(17))) == "Off track"
+    assert label(plan(["2026-12-10", "2026-12-20"])) == "On track"  # done today, whatever came before
+    assert label(plan(["2026-12-10", "2026-12-19"])) == "On track"
     assert label(plan([], spans=[])) == "Inactive"
     assert label(plan([], spans=[{"from": "2026-12-20"}])) == "On track"
     assert label(plan(["2026-12-14"], cadence="weekly")) == "On track"
@@ -288,9 +291,9 @@ def test_project_tasks(new_app, server):
     page.fill("[name=note]", "Half typed")
     page.locator("[data-untask]").last.click()
     app.click("[data-a=yes]")
-    page.locator("[data-task]").first.click()
+    page.locator("#sheet [data-task]").first.click()
     assert page.locator("[name=note]").input_value() == "Half typed"
-    assert row() == "1 of 2 Projects" and page.locator("[data-h=h1] .v").inner_text() == "1 of 2"
+    assert row() == "1 of 2 Projects" and page.locator(".tree [data-h=h1] .v").first.inner_text() == "1 of 2"
     assert [task.get("done") for task in tasks()] == ["2026-12-31", None]
     assert page.evaluate("[...document.querySelectorAll('.mt')[1].querySelectorAll('.seg i')].map(x => x.className)") == ["f", ""]
     app.click("[data-finish]")
@@ -348,13 +351,13 @@ def test_monthly_amount_notice(new_app, server):
     app.click(".bell", "#note-amount [data-a=amount]")
     app.page.fill("[name=total]", "100")
     app.click("[type=submit]")
-    assert amounts() == {"h1": 33.33, "h2": 33.34, "w1": 33.33}  # adds up to the cent; not projects or inactive items
+    assert amounts() == {"h1": 25, "h2": 25, "w1": 25, "o1": 25}  # not inactive items
     assert notice.count() == 0 and "$0.00 of $100.00 December" in app.earned()
     app.click("[data-a=settings]", "[data-a=amount]")
     app.page.fill("[name=total]", "50")
     app.click("[type=submit]")  # back to settings
     assert "Monthly Amount: $50.00" in app.page.locator("#sheet").inner_text()
-    assert round(sum(amounts().values()), 2) == 50 and amounts()["h1"] == 16.67
+    assert round(sum(amounts().values()), 2) == 50 and amounts()["h1"] == 12.5
 
     app = new_app(json.dumps(state), now="2026-12-21T12:00:00")
     app.click(".bell", "#note-amount [data-v=off]")
@@ -433,13 +436,13 @@ def test_payouts(new_app, server):
 def test_by_weekday(new_app, server):
     # every day from Tuesday, December 1 to Sunday, December 20, except two Saturdays
     app = new_app(json.dumps(plan([d for d in december(20) if d not in ("2026-12-12", "2026-12-19")])), now="2026-12-21T12:00:00")
-    app.click("[data-a=alltime]")
+    app.click("[data-a=weekday]")
     rows = [" ".join(x.split()) for x in app.page.locator(".wd li").all_inner_texts()]
     assert rows == ["Sun 3 of 3", "Mon 2 of 2", "Tue 3 of 3", "Wed 3 of 3", "Thu 3 of 3", "Fri 3 of 3", "Sat 1 of 3"]  # today is left out
-    assert "Saturday is missed most" in app.page.locator("#sheet").inner_text()
+    assert "You miss Saturday most." in app.page.locator("#sheet").inner_text()
     app = new_app(json.dumps(plan(december(20))), now="2026-12-21T12:00:00")
-    app.click("[data-a=alltime]")
-    assert "missed most" not in app.page.locator("#sheet").inner_text()
+    app.click("[data-a=weekday]")
+    assert "No single day stands out." in app.page.locator("#sheet").inner_text()
 
 
 def test_plan_name(new_app, server):
@@ -496,6 +499,12 @@ def test_priority_splits_the_total(new_app, server):
     app.click("[data-pri=h2][data-v='3']", "[data-pri=h3][data-v='1']")
     assert app.page.locator("[data-amt=h2]").inner_text() == "$37.50 · $1.34 per day"  # 3 of 8 parts, over 27.9 days
     assert amounts() == {"h1": 50}  # nothing changes before Save
+    app.click(".info summary")
+    text = app.page.locator("#info").inner_text()
+    assert "$100.00 × 2 ÷ 8 parts = $25.00" in text and "$25.00 ÷ 20 = $1.25 per day" in text  # this habit has its own goal
+    app.click("[data-pri=h1][data-v='3']")
+    assert "$100.00 × 3 ÷ 9 parts = $33.33" in app.page.locator("#info").inner_text()  # stays open and follows the choices
+    app.click("[data-pri=h1][data-v='2']")
     app.click("[type=submit]")
     assert amounts() == {"h1": 25, "h2": 37.5, "h3": 12.5, "late": 25}
     assert app.stored()["habits"][0]["bonus"]["2026-12"]["days"] == 20  # a habit's own goal stays
@@ -539,6 +548,55 @@ def test_payouts_add_up_in_cents(new_app, server):
         assert app.earned()[1].startswith(f"${paid / 100:.2f} "), (d, paid, app.earned()[1])
         total += paid
     assert total == 10000
+
+
+def test_projects_pay(new_app, server):
+    state = plan([])
+    base = state["habits"][0]
+    tasks = [{"id": "t0", "name": "Old", "from": "2026-11-02", "done": "2026-11-20"}, *({"id": f"t{n}", "name": f"Step {n}", "from": "2026-12-01"} for n in (1, 2, 3))]
+    state["habits"] += [{**base, "id": "o1", "name": "Book", "kind": "okr", "tasks": tasks}, {**base, "id": "o2", "name": "Shelf", "kind": "okr"},
+                        {**base, "id": "o3", "name": "Past", "kind": "okr", "finished": "2026-11-30"}]
+    app = new_app(json.dumps(state), now="2026-12-21T12:00:00")
+    page = app.page
+    amounts = lambda: {h["id"]: h["bonus"]["2026-12"]["amount"] for h in app.stored()["habits"] if h.get("bonus")}
+    month = lambda: app.earned()[-1]
+    app.click(".bell", "#note-amount [data-a=amount]")
+    page.fill("[name=total]", "40")
+    app.click("[data-pri=o1][data-v='3']", "[data-pri=h1][data-v='3']")
+    assert page.locator("[data-amt=o1]").inner_text() == "$15.00 · $5.00 per task" and page.locator("[data-amt=o2]").inner_text() == "$10.00 · when complete"
+    app.click("[type=submit]")
+    assert amounts() == {"h1": 15, "o1": 15, "o2": 10}  # a project finished earlier takes no part
+    app.click("[data-a=close]") if page.locator("#sheet").is_visible() else None
+
+    # tasks are nodes below the project; the one finished last month is only in the panel
+    assert page.locator(".tree [data-task]").count() == 3
+    app.click(".tree [data-task=t1]")
+    assert month() == "$5.00 of $40.00 December" and page.locator(".tree [data-h=o1] .v").first.inner_text() == "$5.00"
+    assert app.total() == "$5.00 past year"  # counted although nothing was checked off that day
+    app.click("#today [data-v=projects]")
+    assert page.locator("#today .tk .amt").all_inner_texts() == ["$5.00"] * 3
+    app.click("#today [data-task=t2]", "#today [data-task=t3]")
+    assert month() == "$15.00 of $40.00 December"
+    app.click(".tree [data-h=o2]", "[data-finish=o2]")
+    assert month() == "$25.00 of $40.00 December"
+    app.click("[data-a=close]")
+
+    # nothing left to do, so the next month goes to the habit alone
+    page.clock.set_fixed_time("2027-01-05T12:00:00")
+    page.reload()
+    assert [h["bonus"]["2027-01"]["amount"] for h in app.stored()["habits"] if h.get("bonus")] == [40, 0, 0]
+    app.click(".top-card [data-a=payouts]")
+    assert "December 2026" in page.locator(".pay").inner_text() and "$25.00 to pay" in page.locator("#sheet .tip").inner_text()
+
+
+def test_unpaid_months_stay(new_app, server):
+    state = plan(["2026-10-05", "2026-11-05", "2026-12-05"], created="2026-10-01", bonus={"2026-10": {"amount": 20, "days": 20}})
+    app = new_app(json.dumps(state), now="2027-01-05T12:00:00")
+    note = app.page.locator("[id^=note-pay-]")
+    app.click(".bell")
+    assert "Pay Yourself for 3 Months" in note.inner_text() and "$3.00 earned" in note.inner_text()
+    app.click("[id^=note-pay-] [data-a=payouts]", "[data-paid='2026-12']", "[data-paid='2026-11']", "[data-a=close]", ".bell")
+    assert "Pay Yourself for October" in note.inner_text()  # an older month is not forgotten
 
 
 def test_today_amounts(new_app, server):
@@ -695,7 +753,9 @@ def test_start_date(new_app, server):
         return app.stored()["habits"][0]
 
     assert move("2027-01-01")["spans"] == [{"from": "2027-01-01"}]
-    assert app.page.locator(".tree [data-t=h1]").count() == 0  # not active until it starts
+    assert app.page.locator(".tree .hn").count() == 0  # not active until it starts
+    app.click(".tc [data-v=all]")
+    assert app.page.locator(".tree [data-t=h1]").count() == 0
     habit = move("2026-10-15")
     assert habit["spans"] == [{"from": "2026-10-15"}] and habit["created"] == "2026-10-15"
     assert app.page.locator(".tree [data-t=h1]").count() == 1
@@ -826,17 +886,17 @@ def test_reorder(new_app, server):
 def test_past_day_shows_progress_as_of_that_day(new_app, server):
     tasks = [{"id": f"t{n}", "name": f"Task {n}", "from": "2026-12-20"} for n in range(3)]
     app = new_app(json.dumps(plan([], kind="okr", tasks=tasks)), now="2026-12-23T12:00:00")
-    value = lambda: app.page.locator("[data-h=h1] .v").inner_text()
+    value = lambda: app.page.locator(".tree [data-h=h1] .v").first.inner_text()
 
     def report(task, note):
-        app.click("[data-h=h1]", f"[data-task={task}]")
+        app.click("[data-h=h1]", f"#sheet [data-task={task}]")
         app.page.fill("[name=note]", note)
         app.click("#report [type=submit]", "[data-a=close]")
 
     app.click("[data-go='-1']")
     app.click("[data-h=h1]")
     app.page.wait_for_timeout(400)  # let the sheet finish sliding in
-    app.page.click("[data-task=t0]", force=True)  # marked as disabled, but a tap explains why
+    app.page.click("#sheet [data-task=t0]", force=True)  # marked as disabled, but a tap explains why
     assert "locked" in app.page.locator("#toast").inner_text() and value() == "0 of 3"
     app.click("[data-a=close]", "[data-a=unlock]")
     report("t0", "First draft")
@@ -876,17 +936,39 @@ def test_projects_follow_the_tree(new_app, server):
     assert fills(2) == [""]
 
 
-def test_tree_groups_by_cadence(new_app, server):
+def test_tree_groups_and_order(new_app, server):
     state = plan([])
     base = state["habits"][0]
-    state["habits"] += [{**base, "id": "h2"}, {**base, "id": "w1", "cadence": "weekly"}, {**base, "id": "o1", "kind": "okr"}, {**base, "id": "x1", "spans": []}]
+    group = state["groups"][0]
+    state["groups"] += [{**group, "id": "g2", "name": "Mind", "order": 1}, {**group, "id": "g3", "name": "Strength", "order": 0, "parent": "g1"}, {**group, "id": "g4", "name": "Deep", "order": 0, "parent": "g3"}]
+    tasks = [{"id": "t1", "name": "Step", "from": "2026-12-01"}]
+    state["habits"] += [{**base, "id": "x1", "name": "Later", "spans": []}, {**base, "id": "o1", "name": "Book", "kind": "okr", "tasks": tasks}, {**base, "id": "w1", "name": "Call", "cadence": "weekly"},
+                        {**base, "id": "s1", "name": "Lift", "groupId": "g3"}, {**base, "id": "s2", "name": "Race", "groupId": "g3", "kind": "okr", "tasks": tasks}]
     app = new_app(json.dumps(state), now="2026-12-23T12:00:00")
-    rows = lambda: [" ".join(t.split()) for t in app.page.locator(".cn").all_inner_texts()]
-    assert rows() == ["Daily 0 of 2 done", "Weekly 0 of 1 done", "Milestones 0 of 1 done", "Inactive"]
-    app.click("[data-t=h1]", "[data-t=w1]")
-    assert rows()[:2] == ["Daily 1 of 2 done", "Weekly 1 of 1 done"]
-    app.click("[data-v=active]")
-    assert rows()[-1] == "Milestones 0 of 1 done"
+    page = app.page
+    groups = lambda: page.locator(".gn").all_inner_texts()[1:]
+    app.click(".tc [data-v=all]")
+    assert groups() == ["Health", "Strength", "Deep", "Mind"]  # a group two levels down would break the limit, so it stands alone
+    assert [" ".join(n.split()) for n in app.names()] == ["Walk", "Call Weekly", "Book", "Step", "Later", "Lift", "Race"]
+    lefts = page.evaluate("[...new Set([...document.querySelectorAll('.tree .pn, .tree .hn')].map(e => Math.round(e.querySelector('i,svg').getBoundingClientRect().left + e.querySelector('i,svg').getBoundingClientRect().width / 2)))]")
+    assert len(lefts) == 5  # four layers, where tasks and inner items indent differently
+    assert page.locator(".tree [data-h=s2] .v").inner_text() == "0 of 1"  # its tasks would be a fifth layer
+    assert "4 of 6" not in page.locator(".pn[data-g=g1]").inner_text() and "5 of 6" in page.locator(".pn[data-g=g1]").inner_text()
+
+    # only a group without groups inside can move into another
+    app.click("[data-a=manage]", "[data-gedit=g1]")
+    assert page.locator("[name=parent]").count() == 0
+    app.click("[data-a=close]", "[data-a=manage]", "[data-gedit=g2]")
+    assert page.locator("[name=parent] option").all_inner_texts() == ["No group", "Health", "Deep"]
+    page.select_option("[name=parent]", "g1")
+    app.click("[type=submit]", "[data-a=reorder]", "[data-id=g2][data-move='-1']", "[data-a=close]")
+    assert groups() == ["Health", "Mind", "Strength", "Deep"]
+    app.click("[data-a=manage]", "[data-a=newhabit]")
+    assert page.locator("[name=groupId] option").all_inner_texts() == ["Health", "Health / Mind", "Health / Strength", "Deep"]
+    app.click("[data-a=close]", "[data-a=manage]", "[data-gedit=g1]", "[data-arch=g1]", "[data-a=yes]", "[data-a=close]")
+    assert groups() == ["Deep"] and app.names() == []  # archiving a group takes the groups inside with it
+    app.click("[data-a=manage]", "[data-unarch=g1]", "[data-a=close]")
+    assert groups() == ["Health", "Mind", "Strength", "Deep"]
 
 
 def test_past_year(new_app, server):

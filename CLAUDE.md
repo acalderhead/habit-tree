@@ -40,7 +40,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 
 ```
 { v: 1, sample: bool, title?, about?, finance?, tolerance?, paid?, budget?,
-  groups:   [{ id, name, order, archived, archivedOn?, about?, areas?: [{ name, about? }] }],
+  groups:   [{ id, name, order, archived, parent?, archivedOn?, about?, areas?: [{ name, about? }] }],
   habits:   [{ id, name, groupId, value, order, archived, created, archivedOn?, past?,
                kind?, cadence?, spans?, bonus?, area?, about?, code?, due?, follows?, tasks?, finished?, priority? }],
   log:      { "YYYY-MM-DD": [habitId, ...] },
@@ -63,7 +63,9 @@ The service worker registers on https only. Local runs do not use it unless a te
 - `title`: the plan's name, set in Settings. It is the page title, the tree's base node, and the name an iPhone offers when adding to the home screen. "Habits" if missing.
 - `tolerance`: percent of a month that can be missed while still reaching the full amount, 10 if missing. Changing it moves habits still on the old goal, from the current month on. Habits with their own goal keep it.
 - `budget`: `{ amount, through }`, the total for a month and the last month it was split for. `allocate()` runs on every save and splits the total across the month's habits by priority, to the cent. The results are stored in each `bonus`, so past months never change. Habits that start later this month share it too, and a paused habit keeps its part for the month if it was done. Without `budget`, amounts set on each habit in older versions still apply. With finance mode on and no amounts, a notification asks for one.
-- `priority`: 1 low, 2 medium (the default), 3 high. High gets three parts of the total, medium two, low one. Nobody types an amount for a single habit.
+- Projects share the total too. A project's part is split over the tasks on its list that month (`monthTasks()`), leaving out tasks finished earlier, and tolerance does not apply. Without tasks, marking it complete pays the whole part. A project with nothing left to do takes no part.
+- How Amounts Are Calculated, in the Monthly Amount sheet, explains the method with a live example. Keep it true when the method changes.
+- `priority`: 1 low, 2 medium (the default), 3 high. High gets three parts of the total, medium two, low one. Nobody types an amount for a single item.
 - `paid`: `{ "YYYY-MM": { amount, on } }`, the months marked as paid out. If a month earns more afterward, the difference shows as still to pay.
 - `sample`: true only in data from versions that started with sample habits. Settings still offers to clear it.
 
@@ -71,8 +73,8 @@ The service worker registers on https only. Local runs do not use it unless a te
 
 `status()` works it out for the day on screen:
 
-- Daily: points behind the pace needed for the full amount. Up to 5 is on track, up to 15 is at risk, more is off track. Habits without a bonus use the tolerance setting, so 90% of the month by default.
-- Weekly and longer: one full period missed in a row is at risk, two or more is off track.
+- KPIs go by misses in a row: none is on track (blue), one is at risk (orange), and two or more is off track (red). A miss is a full day, week, two weeks, or month. The current one is not a miss until it ends, and checking it off turns the item blue at once.
+- Groups take the average of what is inside.
 - OKR: "In progress" without a due date. With one, on track until 7 days before it, then at risk, and off track once it passes.
 
 ## Design rules
@@ -80,14 +82,15 @@ The service worker registers on https only. Local runs do not use it unless a te
 - Page order: progress card, Today, Activity with its weekly line, tree. The page is one scroll, with no separate views.
 - Today shows one kind at a time: Day, Month (longer cadences), or Projects, in the tree's order. It opens on Day. Its title follows the choice: Today or the weekday, the month's name, or Projects. The Month and Projects links on the top card switch it and scroll to it.
 - Notifications open from a bell, which is left of the other icons and there only while something waits. There are four kinds: set a monthly amount, pay yourself for last month, back up (a week after the first check-off, then every 30 days), and new features (`NEWS`). Each goes away once handled. Not Now hides one for 7 days. What was hidden and the last backup are saved on the device, in `habitTree.notices` and `habitTree.backed`.
-- Payouts opens from the month's name on the top card, or from Settings.
-- By Weekday is in the All Time sheet. It counts daily habits only, up to yesterday.
+- Payouts opens from the month's name on the top card.
+- Days You Miss Most has its own link under Activity. It counts daily habits only, up to yesterday.
+- The bell reminds about every unpaid month in the past year. It cannot reach a phone while the app is closed.
 - The icons along the top are Manage, light or dark, and Settings, in that order. Adding an item is inside Manage. Backups are inside Settings.
 - The theme is saved in `habitTree.theme`, never in a backup. Without a theme, the app follows the device. Only the icon changes it, and switching back to the device's own look follows the device again.
 - The weekly line shows Done (habit check-offs) or Earned, opens on Done, and shows only Done with finance mode off. The choice is saved in `habitTree.line`.
 - Activity and the weekly line share one card and one scroll, and cover the past year: this week and the 52 before it. Each point on the line sits under its week's column, so both use the same grid columns. This week's point is hollow. Tapping a week shows its amount in the heading. See All Time opens both in a sheet, from the first check-off on, where January is labeled with its year. Activity scrolls sideways on a phone, without a scroll bar, and opens on this week. A thin line outlines each month. Squares have four levels: blank, up to a third done, up to two thirds, and more.
 - Every tap redraws the page, so keep it fast with years of history. Date math is remembered with `memo()`.
-- `pick()` draws every row of choices: the Today card, the weekly line, finance mode, and the tree's filter. The tree opens on All.
+- `pick()` draws every row of choices: the Today card, the weekly line, finance mode, and the tree's filter. The tree opens on Active, or on All while nothing is active.
 - The top card keeps the same height on every day. Add no row that depends on the day.
 - The card has five bars: daily habits done today, money today, longer cadences kept this month, projects (OKRs) finished, and money this month.
 - A week, 2 weeks, or month counts once, toward the month that holds most of its days (`home()`), and stays open until it ends. Money follows the same rule.
@@ -99,7 +102,9 @@ The service worker registers on https only. Local runs do not use it unless a te
 - The Today list shows what each habit pays when checked off, or what it paid. Past the month's full amount, that is $0.00.
 - "Due soon" means still open with 2 days left in the week, 3 in the 2 weeks, 5 in the month, or 7 before an OKR's due date.
 
-- The tree has four levels: plan, group, cadence, item. Cadence rows count what is done in the current period. Inactive items sit last, in their own row.
+- A project's tasks are smaller nodes below it, in the tree and in Today. Tasks finished in an earlier month show only in the project's panel.
+- The tree has at most four layers, counting the plan's name. Groups hold items or other groups, one level deep (`parent`). KPIs and projects never hold groups. A project's tasks are the fourth layer, so a project in an inner group shows its count and lists its tasks only in Today and its panel.
+- Items in a group run by cadence, then projects, then inactive ones. A cadence other than daily shows beside the name.
 - Text links are muted and plain. Underline only links inside a sentence or message.
 - In the tree, circles are KPIs, diamonds are OKRs, color is status, a filled node is done, and small gray nodes are inactive.
 - Below 960 px, the tree is indented and nodes open in the sheet. From 960 px, it runs left to right and nodes open in a side panel, which is there only while something is open.
