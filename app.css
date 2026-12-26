@@ -155,11 +155,13 @@ h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sh>span{color:var(--mute);font-size:15px;text-align:right}
 .col>.sh:not(:first-child){margin-top:var(--s4)}
 .col>.sh h2{font-size:17px}
-.col.settings .r,.sws .r{border-bottom:1px solid var(--rule);min-height:50px}
-.col.settings .r input{width:200px;height:48px;text-align:right}
+.settings .lnk{border-bottom:0;min-height:44px}.settings .lnk.W{min-height:62px}
+.settings .bx{justify-self:end;border-radius:4px}.settings [aria-checked=true] .bx{background:var(--ink);color:var(--paper)}
+.ed{display:flex;align-items:center;justify-content:flex-end;gap:var(--s2);min-height:44px}
+.ed svg{flex:none;width:18px;height:18px}.ed button{display:grid;place-items:center end;width:18px;height:44px}
+.ed input{width:176px;height:36px;padding:0 var(--s2);border:1px solid var(--mute);text-align:right}
 .how .lnk{margin-top:var(--s2)}.how a{color:var(--mute);text-decoration:underline;text-underline-offset:3px}
 .how>p+p{margin-top:var(--s2)}
-.col.settings .r+.tip{margin-top:var(--s2)}
 .mt .lk{min-height:28px}
 /* the past year is wider than a phone, so it scrolls. Right to left makes it open on this week. */
 .hms::-webkit-scrollbar{display:none}

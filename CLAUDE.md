@@ -64,7 +64,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 
 - `finance`: false hides every dollar amount. Amounts stay in the data and still set each habit's goal, and saving a form must not clear them. Travels with a backup.
 - `me`: the preferred name. It greets the user in the goal popover and nowhere else. Travels with a backup.
-- `title`: older field, a name for the plan. Nothing shows or edits it, but it stays in the data and in backups.
+- `title`, `about`: older fields, a name and a description for the plan. Nothing shows or edits them, but they stay in the data and in backups.
 - `tolerance`: the older, app-wide percent of a month that can be missed while still reaching the full amount, 10 if missing. Each plan now holds its own, and `tolerance(month)` reads the latest one. Habits with their own goal keep it.
 - `plans`: `{ "YYYY-MM": { amount?, tolerance, items: { habitId: parts }, on } }`, one for each month committed to. `parts` is the item's weight, 1, 2, or 4, or 1.5 times that if boosted: 1.5, 3, or 6. `commit()` splits the amount by parts, to the cent, and stores each result in the item's `bonus` for that month. `amount` is missing when finance mode was off.
 - From the first plan on, a month without a plan pays nothing (`bonusOn()`). Committing later counts what was already done. Months before the first plan keep the amounts older versions stored.
@@ -144,11 +144,14 @@ Dashboard:
 
 Settings:
 
-- The sections, in order: You, Plan, Appearance, Notifications, Help, and Your Data. Erase All Data is always last. Add no row for something that does not work yet.
-- The theme is saved in `habitTree.theme`, never in a backup. Without one, the app follows the device.
-- Reminders turns each kind of notification on or off. `habitTree.muted` lists the ones that are off. Celebrations off (`habitTree.cheers`) stops the goal popover, not the shine.
+- The sections, in order: You, Plan, Appearance, Notifications, Help, and Your Data. Each looks like a group in Punch Card, a tree with lines to its rows and the same row heights. Appearance is a toggle, with no lines. Erase All Data is always last. Add no row for something that does not work yet.
+- On or off is a square checkbox, black when on. Round holes are only for punching.
+- Text that can be typed shows plain, with a pencil. Tapping it opens the field, and the pencil turns into a check.
+- The theme is saved in `habitTree.theme`, never in a backup. Without one, the app follows the device. Match Device is the default, and comes last.
+- Each kind of notification has its own row with a checkbox, never a sheet of them. `habitTree.muted` lists the ones that are off. Celebrations off (`habitTree.cheers`) stops the goal popover, not the shine.
 - How It Works is a short guide. Keep it true when a screen changes. About shows the version, what is new, where data is kept, and the font and icon credits.
 - An import keeps what it replaced in `habitTree.undo` for 3 days, so it can be undone. Erasing removes that copy too. If there is no room for it, the app says so and asks again.
+- Exports save a file. In the claude.ai preview they go through its `downloads` capability, which the artifact has to declare, and copy to the clipboard only if that is missing.
 - The spreadsheet is a CSV file with one row for each time a habit was due, misses included, and one for each finished task. Anything still open is left out. Its Earned column adds up to everything earned, and is left out with finance mode off. Text that starts like a formula gets an apostrophe in front.
 
 Messages:

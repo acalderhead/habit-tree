@@ -1,9 +1,11 @@
 /* Habit Investor: all data lives in this browser's localStorage under one key. */
 (() => {
-const KEY = "habitTree.v1", VERSION = 22; /* the same number as in sw.js */
+const KEY = "habitTree.v1", VERSION = 23; /* the same number as in sw.js */
 const $ = s => document.querySelector(s);
 const app = $("#app"), sheet = $("#sheet"), scrim = $("#scrim"), dialog = $("#ask");
-const framed = self !== top; /* a claude.ai preview blocks downloads and browser dialogs */
+const framed = self !== top; /* a claude.ai preview blocks browser dialogs, and saves files its own way */
+let saver = null;
+if (framed && window.claude) claude.use("downloads").then(x => { saver = x; }, () => {});
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -596,27 +598,32 @@ const progressTab = () => {
   ${finance() ? row("Payouts", "payouts") : ""}${S.habits.some(isDaily) ? row("Days You Miss Most", "weekday") : ""}${row("All Time", "alltime")}`;
 };
 /* a setting that is on or off */
-const flip = (name, label, on, note = "") => `<button type="button" class="r two" role="switch" aria-checked="${on}" data-flip="${name}"><span class="nm">${label}${note ? `<small>${note}</small>` : ""}</span><b>${on ? "On" : "Off"}</b></button>`;
-const heading = (text, note = "") => `<div class="sh"><h2>${text}</h2><span>${note}</span></div>`;
+const flip = (name, label, on, note = "") => `<button type="button" class="r two${note ? " W" : ""}" role="checkbox" aria-checked="${on}" data-flip="${name}"><span class="nm">${label}${note ? `<small>${note}</small>` : ""}</span>${bx(on)}</button>`;
+/* a section looks like a group in Punch Card, with lines down to its rows */
+const section = (name, rows, note = "") => `<div class="tree"><div class="g"><h2>${name}</h2><span class="m">${note}</span></div>${Array.isArray(rows) ? `<div class="kids">${rows.filter(Boolean).join("")}</div>` : rows}</div>`;
+/* text is shown plain with a pencil. Tapping it opens the field, and a check, Enter, or any other tap closes it. */
+let naming = false;
 const settingsTab = () => {
-  const kinds = reminders(), on = kinds.filter(([id]) => reminds(id)).length, old = undoable();
-  return `${heading("You")}<label class="r two"><span>Preferred Name</span><input name="me" maxlength="${NAME_MAX}" value="${esc(S.me || "")}" placeholder="Add Your Name" autocomplete="off" enterkeyhint="done"></label>
-  ${heading("Plan")}${S.about ? `<p class="tip">${esc(S.about)}</p>` : ""}${flip("finance", "Finance Mode", finance(), "Off hides every dollar amount. Nothing is deleted.")}
-  ${heading("Appearance")}${pick("theme", "Appearance", [["auto", "Match Device"], ["light", "Light"], ["dark", "Dark"]], pref("theme") || "auto")}
-  ${heading("Notifications")}${row("Reminders", "reminders", on === kinds.length ? "All On" : on ? `${on} of ${kinds.length} On` : "Off")}${flip("cheer", "Celebrations", cheers(), "A short message when you reach a goal.")}
-  ${heading("Help")}${row("How It Works", "guide")}${row("About", "about", `Version ${VERSION}`)}
-  ${heading("Your Data", pref("backed") ? `Last backup ${short(pref("backed"))}` : "No backup yet")}${canShare() ? row("Share Backup", "share") : ""}${row(framed ? "Copy Backup" : "Export Backup", "export")}${row("Import Backup", "import")}${old ? row("Undo Last Import", "undo", `Until ${short(add(old.on, UNDO_DAYS))}`) : ""}
-  <input type="file" id="imp" accept=".json,.txt,application/json,text/plain" hidden>
-  ${row(framed ? "Copy as Spreadsheet" : "Export to Spreadsheet", "csv")}
-  ${localStorage.getItem(BAD) ? `${row("Download Unreadable Data", "getbad")}<p class="tip">Some saved data could not be read. It was set aside, not erased.</p>` : ""}
-  <button class="lnk red" type="button" data-a="${S.sample ? "clearsample" : "reset"}">${S.sample ? "Clear Sample Data" : "Erase All Data"}</button>`;
+  const old = undoable();
+  return section("You", [naming ? `<div class="r two"><span>Preferred Name</span><span class="ed"><input name="me" maxlength="${NAME_MAX}" value="${esc(S.me || "")}" aria-label="Preferred Name" autocomplete="off" enterkeyhint="done"><button type="button" data-a="named" aria-label="Done">${CHECK}</button></span></div>`
+    : `<button type="button" class="r two" data-a="rename"><span>Preferred Name</span><span class="ed">${esc(S.me || "")}${PENCIL}</span></button>`])
+    + section("Plan", [flip("finance", "Finance Mode", finance(), "Off hides every dollar amount. Nothing is deleted.")])
+    + section("Appearance", pick("theme", "Appearance", [["light", "Light"], ["dark", "Dark"], ["auto", "Match Device"]], pref("theme") || "auto"))
+    + section("Notifications", [...reminders().map(([id, label]) => flip(id, label, reminds(id))), flip("cheer", "Celebrations", cheers(), "A short message when you reach a goal.")])
+    + section("Help", [row("How It Works", "guide"), row("About", "about", `Version ${VERSION}`)])
+    + section("Your Data", [
+      canShare() && row("Share Backup", "share"), row("Export Backup", "export"), row("Import Backup", "import"),
+      old && row("Undo Last Import", "undo", `Until ${short(add(old.on, UNDO_DAYS))}`), row("Export to Spreadsheet", "csv"),
+      localStorage.getItem(BAD) && `<button class="lnk W" type="button" data-a="getbad"><span class="nm">Download Unreadable Data<small>Some saved data could not be read. It was set aside.</small></span></button>`,
+      `<button class="lnk red" type="button" data-a="${S.sample ? "clearsample" : "reset"}">${S.sample ? "Clear Sample Data" : "Erase All Data"}</button>`
+    ], pref("backed") ? `Last backup ${short(pref("backed"))}` : "No backup yet")
+    + `<input type="file" id="imp" accept=".json,.txt,application/json,text/plain" hidden>`;
 };
 /* which reminders the bell shows, and whether goals are celebrated, kept on this device */
-const reminders = () => [["plan", "Plan a Month", "When a month needs its plan."], finance() && ["pay", "Pay Yourself", "When a finished month is unpaid."], ["backup", "Back Up", "A week in, then every 30 days."], ["news", "New Features", "When something is added."]].filter(Boolean);
+const reminders = () => [["plan", "Plan a Month"], finance() && ["pay", "Pay Yourself"], ["backup", "Back Up"], ["news", "New Features"]].filter(Boolean);
 const muted = () => (pref("muted") || "").split(" ").filter(Boolean);
 const reminds = id => !muted().includes(id);
 const cheers = () => pref("cheers") !== "off";
-const reminderSheet = keep => { open = { type: "reminders" }; show(`<div class="shd"><h2>Reminders</h2>${X_BTN}</div><p class="tip">Choose what the bell tells you about.</p><div class="sws">${reminders().map(([id, label, note]) => flip(id, label, reminds(id), note)).join("")}</div>`, keep); };
 const guideSheet = () => {
   open = { type: "guide" }; const part = (name, text) => `<h3>${name}</h3><p>${text}</p>`;
   show(`<div class="shd"><h2>How It Works</h2>${X_BTN}</div><div class="how">
@@ -860,7 +867,7 @@ const notices = () => {
   /* every finished month that is still unpaid, for a year back */
   const unpaid = finance() && !S.sample ? [...new Set(last12)].filter(payable).map(m => [m, owed(m)]).filter(x => x[1]) : [];
   if (unpaid.length) list.push({ id: `pay-${unpaid[0][0]}`, title: `Pay Yourself for ${unpaid.length > 1 ? `${unpaid.length} Months` : fmt(unpaid[0][0] + "-01", { month: "long" })}`, text: `${money(unpaid.reduce((a, x) => a + x[1], 0))} earned and not yet paid.`, yes: unpaid.length > 1 ? `data-a="payouts">See Months` : `data-paid="${unpaid[0][0]}">Mark Paid` });
-  if (!S.sample && first && (last ? add(last, 30) <= t : add(first, 7) <= t)) list.push({ id: "backup", title: "Back Up Your Data", text: `${last ? `Your last backup was ${short(last)}.` : "You have not made a backup yet."} Your data is only on this device.`, yes: `data-a="${canShare() ? "share" : "export"}">${framed ? "Copy Backup" : "Back Up"}` });
+  if (!S.sample && first && (last ? add(last, 30) <= t : add(first, 7) <= t)) list.push({ id: "backup", title: "Back Up Your Data", text: `${last ? `Your last backup was ${short(last)}.` : "You have not made a backup yet."} Your data is only on this device.`, yes: `data-a="${canShare() ? "share" : "export"}">Back Up` });
   NEWS.filter(x => !x.if || x.if()).forEach(x => list.push({ ...x, no: `data-got="${x.id}">Got It`, yes: `data-got="${x.id}" data-a="${x.act}">${x.label}` }));
   return list.filter(x => !(off[x.id] > t) && reminds((/^(plan|pay|backup)/.exec(x.id) || ["news"])[0]));
 };
@@ -879,7 +886,8 @@ const shareFile = () => new File([backup()], `habits-${today()}.txt`, { type: "t
 const canShare = () => { try { return !framed && navigator.canShare({ files: [shareFile()] }); } catch (e) { return false; } };
 const share = () => navigator.share({ files: [shareFile()], title: "Habit Backup" }).then(backedUp).catch(e => { if (e.name !== "AbortError") ask("This device could not share the backup. Use Export Backup instead."); });
 const download = (text, name, then = () => {}, what = "Backup", type = "application/json") => {
-  if (framed) return navigator.clipboard.writeText(text).then(() => { then(); ask(`${what} copied. Paste it into a text file to keep it.`); }, () => ask(`This preview could not copy the ${what.toLowerCase()}.`));
+  const copy = () => navigator.clipboard.writeText(text).then(() => { then(); ask(`Files can't be saved here, so the ${what.toLowerCase()} was copied. Paste it into a text file to keep it.`); }, () => ask(`The ${what.toLowerCase()} could not be saved here.`));
+  if (framed) return saver ? saver.save({ filename: name, data: text }).then(then, e => ["declined", "rate_limited"].includes(e.code) || copy()) : copy();
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); then();
 };
 const replaceAll = x => { pref("cheered", ""); S = x; migrate(); planMonth = null; tab = "today"; starter = null; draft = null; sel = {}; save(); close(); render(); };
@@ -1008,10 +1016,11 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button,[data-day]"); if (!b) { if (e.target === scrim) close(); return; }
   const d = b.dataset;
   if (d.week) return readWeek(b);
+  if (naming) { naming = false; if (tab === "settings") render(); }
   toastBox.hidden = true;
   if (d.flip === "finance") return flipFinance(!finance());
   if (d.flip === "cheer") { pref("cheers", cheers() ? "off" : ""); return render(); }
-  if (d.flip) { const all = muted(); pref("muted", (all.includes(d.flip) ? all.filter(x => x !== d.flip) : [...all, d.flip]).join(" ")); render(); return reminderSheet(true); }
+  if (d.flip) { const all = muted(); pref("muted", (all.includes(d.flip) ? all.filter(x => x !== d.flip) : [...all, d.flip]).join(" ")); return render(); }
   if (d.pick === "line") {
     line = d.v; pref("line", line); render(); if (!open) return;
     const at = sheet.querySelector(".hms").scrollLeft, y = sheet.scrollTop; allTimeSheet(); sheet.querySelector(".hms").scrollLeft = at; sheet.scrollTop = y; return;
@@ -1062,7 +1071,8 @@ document.addEventListener("click", e => {
     case "addplan": planMonth = thisMonth(); stage(planMonth, d.id); planView = "month"; goTab("month"); return toast("Added to the draft. Commit to keep it.");
     case "months": return monthsSheet(+planMonth.slice(0, 4));
     case "how": planMonth = planMonth || thisMonth(); return howSheet();
-    case "reminders": return reminderSheet();
+    case "rename": naming = true; render(); return $("[name=me]").select();
+    case "named": return;
     case "guide": return guideSheet();
     case "about": return aboutSheet();
     case "csv": return exportCsv();
@@ -1167,7 +1177,9 @@ document.addEventListener("submit", e => {
   save(); render();
   if (kind === "group" || back === "manage") manageSheet(); else select(sel.type, sel.id);
 });
-document.addEventListener("keydown", e => { if (e.key !== "Escape" || dialog.open) return; if (!sheet.hidden) close(); });
+document.addEventListener("keydown", e => {
+  if (naming && e.target.name === "me" && ["Enter", "Escape"].includes(e.key)) { e.preventDefault(); naming = false; render(); return $("[data-a=rename]").focus(); }
+  if (e.key !== "Escape" || dialog.open) return; if (!sheet.hidden) close(); });
 /* move to the new day at midnight, or on return to the app. A note being typed keeps its day open. */
 const newDay = () => {
   const t = today(); if (t === lastToday) return;

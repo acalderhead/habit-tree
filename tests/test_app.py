@@ -644,11 +644,12 @@ def test_by_weekday(new_app, server):
 
 
 def test_plan_name_from_an_older_version(new_app, server):
-    app = new_app(json.dumps({**plan([]), "title": "My Plan"}), now="2026-12-21T12:00:00")
+    app = new_app(json.dumps({**plan([]), "title": "My Plan", "about": "My reason"}), now="2026-12-21T12:00:00")
     app.click("[data-tab=settings]")
     assert app.page.locator("[name=plan]").count() == 0 and app.page.title() == "Habit Investor"
+    assert "My reason" not in app.page.locator("#app").inner_text()
     app.click("[data-flip=finance]")
-    assert app.stored()["title"] == "My Plan"  # kept in the data, and in backups
+    assert app.stored()["title"] == "My Plan" and app.stored()["about"] == "My reason"  # kept in the data, and in backups
 
 
 def test_tolerance(new_app, server):
@@ -1459,19 +1460,28 @@ def test_service_worker(new_app, server):
 def test_preferred_name(new_app, server):
     app = new_app(json.dumps(sample_state()))
     app.click("[data-tab=settings]")
+    assert app.page.locator("[name=me]").count() == 0  # a pencil opens the field
+    app.click("[data-a=rename]")
     app.page.fill("[name=me]", " <b>Sam</b> ")
     assert app.stored()["me"] == "<b>Sam</b>"
     app.click("[data-tab=today]", "[data-t=h1]", "[data-t=h2]")
     assert app.page.locator("#ask p").first.inner_text() == "Nice work, <b>Sam</b>."
     app.click("[data-tab=settings]")
-    assert app.page.input_value("[name=me]") == "<b>Sam</b>"
+    assert app.page.locator("[data-a=rename] .ed").inner_text() == "<b>Sam</b>"
+    app.click("[data-a=rename]", "[data-a=named]")
+    assert app.page.locator("[name=me]").count() == 0
+    app.click("[data-a=rename]")
     app.page.fill("[name=me]", " ")
+    app.page.press("[name=me]", "Enter")
+    assert app.page.locator("[name=me]").count() == 0
     assert "me" not in app.stored()
 
 
 def test_celebrations_can_be_turned_off(new_app, server):
     app = new_app(json.dumps(sample_state()))
-    app.click("[data-tab=settings]", "[data-flip=cheer]")
+    app.click("[data-tab=settings]")
+    assert app.page.locator("[data-pick=theme]").all_inner_texts() == ["Light", "Dark", "Match Device"] and app.page.locator("[data-pick=theme][aria-pressed=true]").inner_text() == "Match Device"
+    app.click("[data-flip=cheer]")
     assert app.page.locator("[data-flip=cheer]").get_attribute("aria-checked") == "false"
     app.click("[data-tab=today]", "[data-t=h1]", "[data-t=h2]")
     assert app.page.locator("#ask").is_hidden() and app.stored()["log"][day(0)] == ["h1", "h2"]
@@ -1482,19 +1492,15 @@ def test_reminders_can_be_turned_off(new_app, server):
     note = lambda i: app.page.locator(f"#sheet [id^=note-{i}]").count()
     app.click(".bell")
     assert note("backup") == 1 and note("plan") >= 1
-    app.click("[data-a=close]", "[data-tab=settings]")
-    assert "All On" in app.page.locator("[data-a=reminders]").inner_text()
-    app.click("[data-a=reminders]", "[data-flip=backup]")
+    app.click("[data-a=close]", "[data-tab=settings]", "[data-flip=backup]")
     assert app.page.locator("[data-flip=backup]").get_attribute("aria-checked") == "false"
-    app.click("[data-a=close]")
-    assert "3 of 4 On" in app.page.locator("[data-a=reminders]").inner_text()
     app.click(".bell")
     assert note("backup") == 0 and note("plan") >= 1
-    app.click("[data-a=close]", "[data-a=reminders]", "[data-flip=plan]", "[data-flip=pay]", "[data-flip=news]", "[data-a=close]")
+    app.click("[data-a=close]", "[data-flip=plan]", "[data-flip=pay]", "[data-flip=news]")
     assert app.page.locator(".bell").is_hidden()
     app.page.reload()
     assert app.page.locator(".bell").is_hidden()
-    app.click("[data-tab=settings]", "[data-a=reminders]", "[data-flip=backup]", "[data-a=close]")
+    app.click("[data-tab=settings]", "[data-flip=backup]")
     assert app.page.locator(".bell").is_visible()
 
 
@@ -1589,6 +1595,29 @@ def test_spreadsheet_projects_and_weeks(new_app, server):
     assert f"${sum(float(r['Earned']) for r in rows):.2f} past year" == shown
     assert [(r["Date"], r["Item"], r["Type"], r["Earned"]) for r in rows if "Shed" in r["Item"]] == [("2026-12-05", "Shed / Sort", "Task", "10.00"), ("2026-12-05", "Shed / Sweep", "Task", "10.00"), ("2026-12-20", "Shed", "Project", "10.00")]
     assert [(r["Date"], r["Done"]) for r in rows if r["Item"] == "Swim"] == [("2026-12-05", "No"), ("2026-12-09", "Yes"), ("2026-12-19", "No"), ("2026-12-26", "No")]
+
+
+def test_preview_saves_files(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    page = app.page
+    page.add_init_script("window.claude = { use: async () => ({ save: async r => { if (top.fail) throw { code: top.fail }; top.saved = [r.filename, r.data]; } }) }")
+    page.evaluate("document.body.innerHTML = '<iframe id=fr src=./ style=\"width:375px;height:800px\"></iframe>'")
+    frame = page.frame_locator("#fr")
+    frame.locator("[data-tab=settings]").click()
+    assert frame.locator("[data-a=export]").inner_text().strip() == "Export Backup"
+    page.evaluate("top.fail = 'declined'")
+    frame.locator("[data-a=export]").click()
+    page.wait_for_timeout(100)
+    assert frame.locator("#ask").is_hidden() and "No backup yet" in frame.locator("#app").inner_text()
+    page.evaluate("top.fail = ''")
+    frame.locator("[data-a=export]").click()
+    page.wait_for_function("top.saved")
+    name, text = page.evaluate("top.saved")
+    assert name == f"habits-{day(0)}.json" and json.loads(text) == sample_state()
+    assert "Last backup" in frame.locator("#app").inner_text()
+    frame.locator("[data-a=csv]").click()
+    page.wait_for_function("top.saved[0].endsWith('.csv')")
+    assert page.evaluate("top.saved[1]").startswith("\ufeffDate,Group,Item")
 
 
 def main():
