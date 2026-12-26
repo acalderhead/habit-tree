@@ -644,9 +644,11 @@ def test_activity_has_four_levels(new_app, server):
 def test_priority_splits_the_total(new_app, server):
     state = plan([], **bonus(50, days=20))
     base = {**state["habits"][0], "bonus": {}}
-    state["habits"] += [{**base, "id": "h2"}, {**base, "id": "h3"}, {**base, "id": "late", "spans": [{"from": "2026-12-28"}]}, {**base, "id": "x1", "spans": []}]
+    state["habits"] += [{**base, "id": "h2"}, {**base, "id": "h3"}, {**base, "id": "late", "spans": [{"from": "2026-12-28"}]}, {**base, "id": "x1", "spans": [], **bonus(70, pct=90)}]
     app = new_app(json.dumps(state), now="2026-12-21T12:00:00")
-    amounts = lambda m="2026-12": {h["id"]: h["bonus"][m]["amount"] for h in app.stored()["habits"] if h.get("bonus", {}).get(m)}
+    app.view("month")
+    assert app.page.locator("[name=total]").input_value() == "50.00"  # an inactive item's old amount is left out
+    amounts = lambda m="2026-12": {h["id"]: h["bonus"][m]["amount"] for h in app.stored()["habits"] if h.get("bonus", {}).get(m) and h["id"] != "x1"}
     app.view("month")
     app.page.fill("[name=total]", "100")
     app.click("[data-pri=h2][data-v='3']", "[data-pri=h3][data-v='1']")

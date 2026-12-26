@@ -222,7 +222,7 @@ const draftOf = m => {
   const d = (S.drafts || {})[m] || {}, p = planOf(m), pool = candidates(m), out = d.out || [], plus = d.add || [];
   const hs = treeOrder(S.habits.filter(h => !out.includes(h.id) && ((pool.includes(h) && (!p || h.id in p.items)) || (plus.includes(h.id) && plannable(h, m)))));
   const parts = hs.map(h => (d.parts || {})[h.id] || (p && p.items[h.id]) || h.priority || 2);
-  const before = lastPlan(m, x => x.amount), amount = d.amount ?? (p && p.amount) ?? (before ? before.amount : S.habits.reduce((t, h) => t + (bonusOn(h, today()) || { amount: 0 }).amount, 0));
+  const before = lastPlan(m, x => x.amount), amount = d.amount ?? (p && p.amount) ?? (before ? before.amount : candidates(thisMonth()).reduce((t, h) => t + (bonusOn(h, today()) || { amount: 0 }).amount, 0));
   return { m, p, hs, parts, out, amount: cents(amount), tolerance: d.tolerance ?? tolerance(m), amounts: split(amount, parts), waiting: p ? pool.filter(h => !hs.includes(h) && !out.includes(h.id)) : [] };
 };
 const itemsOf = x => Object.fromEntries(x.hs.map((h, i) => [h.id, x.parts[i]]));
