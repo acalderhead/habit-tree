@@ -10,7 +10,7 @@ Personal, mobile-first habit tracker. Static PWA on GitHub Pages: no build step,
 - Keep existing `habitTree.v1` data and old backups loading. New fields are optional, and `valid()` accepts their absence.
 - When you add a field, update `valid()`. It guards both load and import: too loose and a bad backup breaks the app, too strict and real data gets set aside.
 - Past earnings do not change when a habit's value changes. Read values with `valueOn(habit, day)`, never `habit.value`, for anything tied to a date.
-- A monthly bonus is a ceiling, never exceeded. `bonusTo()` applies the cap. A new amount is stored under the current month, so earlier months keep theirs.
+- A monthly bonus is a ceiling, never exceeded. `bonusTo()` applies the cap. Each check-off pays a whole number of cents, totals add up those payouts, and the last payout evens out the rounding. A new amount is stored under the current month, so earlier months keep theirs.
 - Inactive habits never count against the user: they have no status, no due count, and no bonus.
 - A first visit starts empty. All data stays in the visitor's own browser.
 - Keep personal data out of the repository. `starter.json` is ignored by git, and GitHub Pages is public.
@@ -39,10 +39,10 @@ The service worker registers on https only. Local runs do not use it unless a te
 ## Data
 
 ```
-{ v: 1, sample: bool, title?, about?, finance?, tolerance?,
+{ v: 1, sample: bool, title?, about?, finance?, tolerance?, paid?, budget?,
   groups:   [{ id, name, order, archived, archivedOn?, about?, areas?: [{ name, about? }] }],
   habits:   [{ id, name, groupId, value, order, archived, created, archivedOn?, past?,
-               kind?, cadence?, spans?, bonus?, area?, about?, code?, due?, follows?, tasks?, finished? }],
+               kind?, cadence?, spans?, bonus?, area?, about?, code?, due?, follows?, tasks?, finished?, priority? }],
   log:      { "YYYY-MM-DD": [habitId, ...] },
   reports?: { "YYYY-MM-DD": { habitId: { note?, pct? } } } }
 ```
@@ -62,7 +62,9 @@ The service worker registers on https only. Local runs do not use it unless a te
 - `finance`: false hides every dollar amount. Amounts stay in the data and still set each habit's goal, and saving a form must not clear them. Travels with a backup.
 - `title`: the plan's name, set in Settings. It is the page title, the tree's base node, and the name an iPhone offers when adding to the home screen. "Habits" if missing.
 - `tolerance`: percent of a month that can be missed while still reaching the full amount, 10 if missing. Changing it moves habits still on the old goal, from the current month on. Habits with their own goal keep it.
-- The monthly amount is not stored. It is the sum of the active habits' amounts. Setting a new total scales them, and the first total is split evenly. With finance mode on and no amounts, a notice above the top card asks for one.
+- `budget`: `{ amount, through }`, the total for a month and the last month it was split for. `allocate()` runs on every save and splits the total across the month's habits by priority, to the cent. The results are stored in each `bonus`, so past months never change. Habits that start later this month share it too, and a paused habit keeps its part for the month if it was done. Without `budget`, amounts set on each habit in older versions still apply. With finance mode on and no amounts, a notification asks for one.
+- `priority`: 1 low, 2 medium (the default), 3 high. High gets three parts of the total, medium two, low one. Nobody types an amount for a single habit.
+- `paid`: `{ "YYYY-MM": { amount, on } }`, the months marked as paid out. If a month earns more afterward, the difference shows as still to pay.
 - `sample`: true only in data from versions that started with sample habits. Settings still offers to clear it.
 
 ## Status
@@ -77,6 +79,9 @@ The service worker registers on https only. Local runs do not use it unless a te
 
 - Page order: progress card, Today, Activity with its weekly line, tree. The page is one scroll, with no separate views.
 - Today shows one kind at a time: Day, Month (longer cadences), or Projects, in the tree's order. It opens on Day. Its title follows the choice: Today or the weekday, the month's name, or Projects. The Month and Projects links on the top card switch it and scroll to it.
+- Notifications open from a bell, which is left of the other icons and there only while something waits. There are four kinds: set a monthly amount, pay yourself for last month, back up (a week after the first check-off, then every 30 days), and new features (`NEWS`). Each goes away once handled. Not Now hides one for 7 days. What was hidden and the last backup are saved on the device, in `habitTree.notices` and `habitTree.backed`.
+- Payouts opens from the month's name on the top card, or from Settings.
+- By Weekday is in the All Time sheet. It counts daily habits only, up to yesterday.
 - The icons along the top are Manage, light or dark, and Settings, in that order. Adding an item is inside Manage. Backups are inside Settings.
 - The theme is saved in `habitTree.theme`, never in a backup. Without a theme, the app follows the device. Only the icon changes it, and switching back to the device's own look follows the device again.
 - The weekly line shows Done (habit check-offs) or Earned, opens on Done, and shows only Done with finance mode off. The choice is saved in `habitTree.line`.
@@ -90,7 +95,8 @@ The service worker registers on https only. Local runs do not use it unless a te
 - Sheets come down from the top, because the phone keyboard covers the bottom. They shrink to fit above it.
 - The calendar is always six weeks tall, so its arrows stay put.
 - The count bars have one segment per thing to do: a habit today, a week or month kept, or a project task. Each is filled or not, from the left, with even gaps and no grouping, up to 40. A project without tasks counts as one. The money bars stay solid.
-- A full bar shows a check. Filling it plays a shine. The daily count adds confetti from the tapped circle, with no message. The month adds confetti and a message. Reduced motion turns the animation off.
+- A full bar shows a check, and filling it plays a shine. Filling the daily count, the month's habits, the projects, or the month's money opens a popover with the streak and a few figures. One popover covers everything a tap completes. Each goal shows it once, per day or per month, tracked on the device in `habitTree.cheered`. There is no confetti. Reduced motion turns the animation off.
+- The Today list shows what each habit pays when checked off, or what it paid. Past the month's full amount, that is $0.00.
 - "Due soon" means still open with 2 days left in the week, 3 in the 2 weeks, 5 in the month, or 7 before an OKR's due date.
 
 - The tree has four levels: plan, group, cadence, item. Cadence rows count what is done in the current period. Inactive items sit last, in their own row.
