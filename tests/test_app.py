@@ -824,6 +824,7 @@ def test_tabs(new_app, server):
     page = app.page
     box = lambda item: page.locator(item).bounding_box()
     assert box(".tabs")["y"] + box(".tabs")["height"] == 812  # along the bottom of a phone
+    assert [page.get_by_role("button", name=n, exact=True).locator("svg").count() for n in ("Punch", "Planning", "Progress", "Settings")] == [1] * 4  # icons keep their names
     app.view("month")
     page.evaluate("window.scrollTo(0, 1e6)")
     assert box(".plus")["y"] < 56  # the top stays in reach

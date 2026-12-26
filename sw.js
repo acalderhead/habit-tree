@@ -1,6 +1,6 @@
 /* Offline cache for the app shell. After changing any file, bump VERSION here and the matching ?v= numbers in index.html, so phones pick up the update. */
-const VERSION = "habit-tree-v16";
-const FILES = ["./", "index.html", "app.css?v=16", "app.js?v=16", "archivo-narrow.woff2", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-192.png", "icon-512.png"];
+const VERSION = "habit-tree-v17";
+const FILES = ["./", "index.html", "app.css?v=17", "app.js?v=17", "archivo-narrow.woff2", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" }))))); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("habit-tree-") && k !== VERSION).map(k => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener("fetch", e => {
