@@ -160,7 +160,7 @@ h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ed{display:flex;align-items:center;justify-content:flex-end;gap:var(--s2);min-height:44px}
 .ed svg{flex:none;width:18px;height:18px}.ed button{display:grid;place-items:center end;width:18px;height:44px}
 /* typed in place: no box, and the text stays where it was */
-.ed input{width:176px;height:44px;text-align:right;outline:0;caret-color:var(--blue)}
+.ed input{width:176px;height:44px;padding-bottom:2px;text-align:right;outline:0;caret-color:var(--blue)}
 .ed input:read-only{pointer-events:none}
 .ed [data-a=rename]::after{content:"";position:absolute;inset:0} /* the whole row opens it */
 .how .lnk{margin-top:var(--s2)}.how a{color:var(--mute);text-decoration:underline;text-underline-offset:3px}
