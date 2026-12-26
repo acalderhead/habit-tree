@@ -89,7 +89,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 
 General:
 
-- Four tabs along the bottom, as icons: Punch Card (a punched hole), Monthly Plan (a target), Dashboard (bars in a circle), and Settings (a gear). All four are round, so they read as one set. Screen readers get the names. A line on top marks the current one. In the code they are `today`, `month`, `progress`, and `settings`. The tab's name, the bell, and + stay pinned at the top.
+- Four tabs along the bottom, as icons: Punch Card (a punched hole), Monthly Plan (a target), Dashboard (a pie with one slice pulled out), and Settings (a gear). All four are round, so they read as one set. Screen readers get the names. A line on top marks the current one. In the code they are `today`, `month`, `progress`, and `settings`. The tab's name, the bell, and + stay pinned at the top.
 - White paper, black ink. Blue is what is done or earned, and nothing else. Orange and red are for misses and due dates. Dark mode uses the same roles.
 - One font, Archivo Narrow, in the app as `archivo-narrow.woff2` (Latin letters only, with its license beside it), in five styles: 15 and 17 px, each regular or bold, and 22 px bold.
 - Spacing: the `--s1` to `--s5` variables, on a 12 px page margin.
@@ -128,7 +128,7 @@ Punch Card:
 Monthly Plan, which is still being settled (see IDEAS.md):
 
 - The same rows as Punch Card: the month, back to the first and up to the next, then the total and the misses allowed, then the toggle. What can be typed or chosen is in a box. The total and misses are not bars.
-- The Monthly Plan view has the weights 1×, 2×, and 4×, a square switch for Boost, and what each item can pay. Boost adds half again to the item's own weight. All six settings pay differently. Weights are never called low, medium, or high, because everything tracked matters.
+- The Plan view has the weights 1×, 2×, and 4×, a square switch for Boost, and what each item can pay. Boost adds half again to the item's own weight. All six settings pay differently. Weights are never called low, medium, or high, because everything tracked matters.
 - Ideas are items waiting to start. A hole puts one in the month on screen. Leaving an item out is in its panel.
 - Nothing counts until it is committed. The bar above the tabs says how many items start or are left out, and what earned money would become. Undo Changes drops the draft.
 - An item added to a committed month is active at once but earns nothing until it is in the plan. Monthly Plan lists it under Not in This Plan.
