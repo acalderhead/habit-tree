@@ -42,7 +42,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 ## Data
 
 ```
-{ v: 1, sample: bool, me?, title?, about?, finance?, tolerance?, paid?, plans?, drafts?, scale?, budget?,
+{ v: 1, sample: bool, me?, title?, about?, finance?, paid?, plans?, drafts?, scale?, budget?,
   groups:   [{ id, name, order, archived, parent?, archivedOn?, about?, areas?: [{ name, about? }] }],
   habits:   [{ id, name, groupId, value, order, archived, created, archivedOn?, past?,
                kind?, cadence?, spans?, bonus?, area?, about?, code?, due?, follows?, tasks?, finished?, priority?, boost? }],
@@ -55,7 +55,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 - `finished`: the day a project was marked complete, or `""` once reopened. Without it, an old `pct` report of 100 means complete. No other use of `pct` in reports remains; keep the stored values.
 - `cadence`: `daily` (the default), `weekly`, `biweekly`, or `monthly`. Weeks start on Sunday. Only the first check-off in a period counts toward a bonus.
 - `spans`: when the habit was active, as `{ from, to? }`. Without it, active since `created`. An empty list means never active. An item with nothing running or planned is an idea (`isIdea()`).
-- `bonus`: `{ "YYYY-MM": { amount, pct } }` or `{ amount, days }`. `amount` is the most a month can pay. It is reached at `pct` percent of the month, or at `days` times. The rate is `amount` divided by that count.
+- `bonus`: `{ "YYYY-MM": { amount, days? } }`. `amount` is the most a month can pay. It is reached once the item is done as often as the month allows, less its allowed misses. `days` is an item's own goal, in times a month, and replaces the misses. `migrate()` turns the older `pct` into this.
 - `log`: check-offs by day. For an OKR, an entry means it was worked on that day, not finished.
 - `follows`: the habit to finish before this one starts. Finishing it offers to activate this one.
 - `value`: older field, dollars per day. The form shows it only for habits that already have one.
@@ -65,13 +65,13 @@ The service worker registers on https only. Local runs do not use it unless a te
 - `finance`: false hides every dollar amount. Amounts stay in the data and still set each habit's goal, and saving a form must not clear them. Travels with a backup.
 - `me`: the preferred name. It greets the user in the goal popover and nowhere else. Travels with a backup.
 - `title`, `about`: older fields, a name and a description for the plan. Nothing shows or edits them, but they stay in the data and in backups.
-- `tolerance`: the older, app-wide percent of a month that can be missed while still reaching the full amount, 10 if missing. Each plan now holds its own, and `tolerance(month)` reads the latest one. Habits with their own goal keep it.
-- `plans`: `{ "YYYY-MM": { amount?, tolerance, items: { habitId: parts }, on } }`, one for each month committed to. `parts` is the item's weight, 1, 2, or 4, or 1.5 times that if boosted: 1.5, 3, or 6. `commit()` splits the amount by parts, to the cent, and stores each result in the item's `bonus` for that month. `amount` is missing when finance mode was off.
+- `misses`: `{ daily: 0 to 5, weekly: 0 or 1 }`, on each plan: how often each daily and each weekly habit can be missed while still earning its full amount. The usual is 3 and 0, and a month without its own follows the plan before it. Anything less often than weekly, and projects, gets none. The older percent, `tolerance`, is turned into misses by `migrate()` and then removed.
+- `plans`: `{ "YYYY-MM": { amount?, misses, items: { habitId: parts }, on } }`, one for each month committed to. `parts` is the item's weight, 1, 2, or 4, or 1.5 times that if boosted: 1.5, 3, or 6. `commit()` splits the amount by parts, to the cent, and stores each result in the item's `bonus` for that month. `amount` is missing when finance mode was off.
 - From the first plan on, a month without a plan pays nothing (`bonusOn()`). Committing later counts what was already done. Months before the first plan keep the amounts older versions stored.
 - `scale`: 2 once plans use the weights above. Before that, 3 parts was high and 4.5 was boosted. `migrate()` turns those into 4 and 6, and leaves the amounts as they are.
-- `drafts`: `{ "YYYY-MM": { amount?, tolerance?, parts?, add?, out? } }`, only what differs from the plan, or from the month before if there is no plan. `draftOf()` puts it together. A draft counts for nothing until it is committed.
+- `drafts`: `{ "YYYY-MM": { amount?, misses?, parts?, add?, out? } }`, only what differs from the plan, or from the month before if there is no plan. `draftOf()` puts it together. A draft counts for nothing until it is committed.
 - `budget`: older field, one total split again on every save. `migrate()` turns it into a plan for its last month and leaves the amounts as they are.
-- Projects share the total too. A project's part is split over the tasks on its list that month (`monthTasks()`), leaving out tasks finished earlier, and tolerance does not apply. Without tasks, marking it complete pays the whole part. A project with nothing left to do is left out of a new plan.
+- Projects share the total too. A project's part is split over the tasks on its list that month (`monthTasks()`), leaving out tasks finished earlier, and no misses are allowed. Without tasks, marking it complete pays the whole part. A project with nothing left to do is left out of a new plan.
 - How Money Is Split, behind the ? in Plan, explains the method with a live example. Keep it true when the method changes.
 - `priority`: the item's weight, 1, 2 (the default), or 4. It is where the next draft starts, and committing updates it. A 3 is an old high. Nobody types an amount for a single item.
 - `boost`: older field, read only by `migrate()`. A boost now lives in the plan's `items` and is not carried to the next month. The limit is always two a month. Months committed with more keep them.

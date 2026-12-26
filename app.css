@@ -58,8 +58,9 @@ h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .set{position:relative;display:flex;align-items:center;justify-content:space-between;gap:var(--s2);padding:0;white-space:nowrap}
 /* some browsers draw the list on white whatever the theme, so its colors are set here */
 option{background:var(--paper);color:var(--ink)}
+.misses{display:flex;gap:var(--s4)}.misses .ed{position:relative}
 .set select{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
-.set:has(select:focus-visible){outline:2px solid var(--blue)}
+.ed:has(select:focus-visible){outline:2px solid var(--blue)}
 /* a row of choices */
 .pick{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border:1px solid var(--ink);border-radius:23px;overflow:hidden;margin:var(--s2) 0 14px;font-size:15px}
 .pick button{min-height:44px;text-align:center;white-space:nowrap}

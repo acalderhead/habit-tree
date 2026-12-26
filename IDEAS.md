@@ -7,7 +7,7 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 The new look is in the app on the `design-updates` branch, not on the live site. Punch Card is approved apart from the first item below and the goal popover. Settings is approved apart from its help pages and the erase question, both below. Plan works but is not approved yet.
 
 - **Sign off on individual items.** In both Punch Card and Plan. Not reviewed yet.
-- **Total and misses allowed.** Reworked: label at the left, value at the right with a pencil, edited in place like Settings. Not approved yet.
+- **Total and misses allowed.** Reworked: label at the left, value at the right with a pencil, edited in place like Settings. Misses are now counted, 0 to 5 for daily habits and 0 or 1 for weekly ones, instead of a percentage. Not approved yet.
 - **How often, in the plan.** Show whether an item is daily, weekly, and so on. One option is a toggle between finance and details.
 - **Adding an idea.** Show how more cleanly.
 - **Moving an idea into a plan.** Show how.
