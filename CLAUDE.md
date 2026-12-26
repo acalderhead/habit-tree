@@ -84,8 +84,8 @@ The service worker registers on https only. Local runs do not use it unless a te
 
 ## Design rules
 
-- Four views: Today, Month, Progress, and Settings. The tabs run along the bottom on a phone and beside the title from 960 px. The title, bell, +, and light or dark stay pinned at the top.
-- Today: the day's two bars, then the checklist or the tree. A phone switches between them, saved in `habitTree.view`. A wide screen shows both.
+- Four views: Today, Month, Progress, and Settings. The tabs run along the bottom. The title, bell, +, and light or dark stay pinned at the top.
+- Today: the day's two bars, then the checklist or the tree. A switch picks one, saved in `habitTree.view`.
 - Month: this month and the next, and up to two finished months that were used without a plan. Total, items, priorities, boosts, and tolerance are all set here and nowhere else, then committed to. The button stays in reach. The screen says who starts, who is paused, and what earned money would change before anything is committed.
 - Progress: the month's bars, Activity with its weekly line, and links to Payouts, Days You Miss Most, and All Time.
 - Everyday words only: Habit and Project, never KPI or OKR, on screen. The stored `kind` stays `"okr"`.
@@ -118,7 +118,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 - Items in a group run by cadence, then projects, then inactive ones. A cadence other than daily shows beside the name.
 - Text links are muted and plain. Underline only links inside a sentence or message.
 - In the tree, circles are habits, diamonds are projects, color is status, a filled node is done, and small gray nodes are inactive.
-- Below 960 px, the tree is indented and nodes open in the sheet. From 960 px, it runs left to right and nodes open in a side panel, which is there only while something is open.
+- The app is a phone app at every screen size: one centered column, 430 px at most (`--page`), with sheets and tabs the same width. Add no layout for wide screens.
 
 - Type sizes: 13, 15, 17, 22 px. Form inputs are 16 px.
 - Spacing: the `--s1` to `--s5` variables only.

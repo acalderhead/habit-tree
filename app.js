@@ -3,7 +3,6 @@
 const KEY = "habitTree.v1";
 const $ = s => document.querySelector(s);
 const app = $("#app"), sheet = $("#sheet"), scrim = $("#scrim"), dialog = $("#ask");
-const wide = matchMedia("(min-width: 960px)");
 const framed = self !== top; /* a claude.ai preview blocks downloads and browser dialogs */
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -448,39 +447,33 @@ const firstFilter = () => S.habits.some(h => activeOn(h, today()) && liveOn(h, t
 /* At most four layers: the plan, a group, then a group inside it or an item, then an item or a project's tasks. Only groups hold groups. */
 const treeHtml = () => {
   const [, keep, none] = FILTERS[filter];
-  const w = wide.matches, X = w ? [18, 120, 280, 430] : [16, 40, 70, 100], R = 9, all = shownOn(day), ed = editable();
+  const X = [16, 40, 70, 100], R = 9, all = shownOn(day), ed = editable();
   const branch = g => { const hs = inGroup(g, all), own = hs.filter(h => h.groupId === g.id); return { g, hs, list: hs.filter(keep), own: inOrder(own.filter(keep)), subs: subsOf(g).map(branch).filter(seen) }; };
   const seen = p => none ? p.list.length : p.hs.length || !p.g.archived, parts = topGroups(true).map(branch).filter(seen);
   if (!parts.length && none && S.groups.length) return `<div class="empty"><p>${none}</p></div>`;
   if (!parts.length) return `<div class="empty"><p>No habits yet. What you add stays on this device.</p><div class="btns"><button class="btn" type="button" data-a="settings">Import Backup</button><button class="btn p" type="button" data-a="newhabit">Add Habit</button></div></div>`;
-  /* wide: a parent sits on its first child's row with its label above, and the plan's name one line higher so a long one has room. narrow: a parent has its own row, children below. */
-  let y = w ? 30 : 48, edges = "", nodes = "";
-  const rootY = () => w ? parts[0].y : 24;
-  const place = (p, x, joined) => { /* joined: starts on its parent's row, which already left space for a label */
-    y += w && !joined ? 34 : 0; p.x = x;
-    if (!w) { p.y = y + 22; y += 44; }
+  let y = 48, edges = "", nodes = "";
+  const place = (p, x) => { /* a parent has its own row, with its children below */
+    p.x = x; p.y = y + 22; y += 44;
     p.rows = p.own.map(h => { const tall = activeOn(h, day) || done(day, h.id) ? 44 : 32, row = { h, x: X[x + 1], y: y + tall / 2, tall, sel: isSel("habit", h.id) }; y += tall;
       row.tasks = (x > 1 ? [] : nodeTasks(h)).map(t => { const at = { t, y: y + 16 }; y += 32; return at; }); if (row.tasks.length) y += 8; return row; });
-    p.subs.forEach((q, i) => place(q, x + 1, !i && !p.rows.length));
+    p.subs.forEach(q => place(q, x + 1));
     p.kids = [...p.rows, ...p.subs]; p.sel = isSel("group", p.g.id) || p.kids.some(k => k.sel);
-    if (w) { if (p.kids.length) p.y = p.kids[0].y; else { p.y = y + 16; y += 32; } }
   };
   parts.forEach(p => place(p, 1));
-  const link = (px, py, kids, cx, down) => { /* down: straight below the parent, as on a phone */
+  const link = (px, py, kids, cx) => {
     if (!kids.length) return;
-    const side = w && !down, tx = side ? px + 22 : px, last = kids[kids.length - 1].y;
-    if (last > py) edges += `<path d="${side ? `M${px} ${py}H${tx - R}Q${tx} ${py} ${tx} ${py + R}` : `M${px} ${py}`}V${last - R}"/>`;
-    kids.forEach(c => { edges += `<path d="${c.y === py ? `M${px} ${py}H${cx}` : `M${tx} ${c.y - R}Q${tx} ${c.y} ${tx + R} ${c.y}H${cx}`}"/>`; });
-    const c = kids.find(k => k.sel);
-    if (c) edges += `<path class="on" d="${c.y === py ? `M${px} ${py}H${cx}` : `M${px} ${py}${side ? `H${tx - R}Q${tx} ${py} ${tx} ${py + R}` : ""}V${c.y - R}Q${tx} ${c.y} ${tx + R} ${c.y}H${cx}`}"/>`;
+    const last = kids[kids.length - 1].y, turn = c => `V${c.y - R}Q${px} ${c.y} ${px + R} ${c.y}H${cx}`, on = kids.find(k => k.sel);
+    edges += `<path d="M${px} ${py}V${last - R}"/>` + kids.map(c => `<path d="M${px} ${c.y - R}${turn(c).slice(turn(c).indexOf("Q"))}"/>`).join("");
+    if (on) edges += `<path class="on" d="M${px} ${py}${turn(on)}"/>`;
   };
-  link(X[0], rootY(), parts, X[1]);
+  link(X[0], 24, parts, X[1]);
   const every = parts.flatMap(p => [p, ...p.subs]);
-  every.forEach(p => { link(X[p.x], p.y, p.kids, X[p.x + 1]); p.rows.forEach(r => link(r.x, r.y, r.tasks, r.x + 26, true)); });
-  const parent = (x, py, attr, name, sub, st, on) => `<button type="button" class="pn${on ? " sel" : ""}" ${attr} style="left:${x - 7}px;top:${w ? py - (attr === "data-root" ? 59 : 37) : py - 20}px"><i class="pd bg-${st}"></i><span class="gn">${esc(name)}</span><span class="gc">${sub}</span></button>`;
-  nodes += parent(X[0], rootY(), "data-root", planName(), "", groupStatus(all), sel.type === "root");
+  every.forEach(p => { link(X[p.x], p.y, p.kids, X[p.x + 1]); p.rows.forEach(r => link(r.x, r.y, r.tasks, r.x + 26)); });
+  const parent = (x, py, attr, name, sub, st, on) => `<button type="button" class="pn${on ? " sel" : ""}" ${attr} style="left:${x - 7}px;top:${py - 20}px"><i class="pd bg-${st}"></i><span class="gn">${esc(name)}</span><span class="gc">${sub}</span></button>`;
+  nodes += parent(X[0], 24, "data-root", planName(), "", groupStatus(all), sel.type === "root");
   every.forEach(p => {
-    nodes += parent(X[p.x], p.y, `data-g="${p.g.id}"`, p.g.name, `${p.hs.filter(h => activeOn(h, day)).length} of ${p.hs.length}${w ? "" : " active"}`, groupStatus(p.hs), isSel("group", p.g.id));
+    nodes += parent(X[p.x], p.y, `data-g="${p.g.id}"`, p.g.name, `${p.hs.filter(h => activeOn(h, day)).length} of ${p.hs.length} active`, groupStatus(p.hs), isSel("group", p.g.id));
     p.rows.forEach(({ h, x, y: hy, tall, sel: on, tasks }) => {
       const st = status(h, day), live = st !== "off" || done(day, h.id), okr = isOkr(h), hit = okr ? st === "full" : !!donePeriod(h, day) && live;
       const value = !live ? "" : okr ? [tasks.length && finance() && payFor(h) !== null ? "" : taskText(h), finance() && payFor(h) !== null ? money(projectTo(h, day)) : ""].filter(Boolean).join(" · ") : finance() && bonusOn(h, day) ? money(bonusTo(h, day, monthCount(h, day))) : "";
@@ -489,7 +482,7 @@ const treeHtml = () => {
       tasks.forEach(({ t, y: ty }) => { nodes += `<div class="hn tk" style="left:${x + 6}px;top:${ty - 16}px;height:32px">${taskMark(h, t)}<button type="button" class="nl" data-h="${h.id}"><span class="nm">${esc(t.name)}</span><span class="v">${taskAmount(h, t)}</span></button></div>`; });
     });
   });
-  return `<div class="tree${w ? " w" : ""}" style="height:${y + 8}px"><svg class="edges" width="100%" height="${y + 8}" aria-hidden="true">${edges}</svg>${nodes}</div>`;
+  return `<div class="tree" style="height:${y + 8}px"><svg class="edges" width="100%" height="${y + 8}" aria-hidden="true">${edges}</svg>${nodes}</div>`;
 };
 const KEY_HTML = `<div class="key"><span>${shape({}, "off")}Habit</span><span>${shape({ kind: "okr" }, "off")}Project</span>${["on", "risk", "late"].map(k => `<span><i class="pd bg-${k}"></i>${STATUS[k]}</span>`).join("")}</div>`;
 
@@ -520,11 +513,9 @@ const listHtml = () => {
     return `<div class="part" id="part-${k}"><div class="sh"><h3>${name}</h3><span>${n ? `${n} due soon` : ""}</span></div><ul class="ml">${groups(true).flatMap(g => inOrder(hs.filter(h => h.groupId === g.id))).map(itemRow).join("")}</ul></div>`; }).join("");
 };
 const treeCard = top => `<section class="card tc">${top}${S.groups.length ? pick("filter", "Show", Object.entries(FILTERS).map(([k, f]) => [k, f[0]]), filter) : ""}${treeHtml()}${S.groups.length ? KEY_HTML : ""}`;
-/* a phone shows the list or the tree; a wide screen has room for both */
 const itemsHtml = () => {
   if (!S.groups.length) return `${treeCard("")}</section>`;
   const more = `<div class="more"><button class="lk" type="button" data-a="manage">Manage Habits and Groups${RIGHT}</button></div></section>`, list = top => `<section class="card" id="today">${top}${listHtml()}`;
-  if (wide.matches) return `${list("")}</section>${treeCard("")}${more}`;
   const top = pick("view", "Show as", [["list", "List"], ["tree", "Tree"]], view);
   return (view === "tree" ? treeCard(top) : list(top)) + more;
 };
@@ -640,16 +631,15 @@ const render = () => {
   paintName(); paintBell();
   document.querySelectorAll("[data-tab]").forEach(b => { if (b.dataset.tab === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   const grid = $(".col .hms"), at = grid ? grid.scrollLeft : 0, info = $(".info[open]");
-  app.innerHTML = `<div class="col ${tab}">${TABS[tab]()}</div>
-  ${wide.matches && tab === "today" && sel.type !== "root" ? `<aside class="card" id="panel">${panelHtml()}</aside>` : ""}`;
+  app.innerHTML = `<div class="col ${tab}">${TABS[tab]()}</div>`;
   if (at && $(".col .hms")) $(".col .hms").scrollLeft = at;
   if (info && $(".info")) $(".info").open = true;
 };
 const goTab = t => { tab = t; close(); render(); window.scrollTo(0, 0); };
 
-/* ---------- node panel: beside the tree on a wide screen, a sheet on a phone ---------- */
+/* ---------- node panel, in a sheet ---------- */
 const close = () => { sheet.hidden = scrim.hidden = true; open = null; draft = null; };
-const show = (html, keep) => { sheet.style.maxWidth = ""; const y = keep ? sheet.scrollTop : 0; if (sheet.hidden) { sheet.classList.remove("in"); void sheet.offsetWidth; sheet.classList.add("in"); } sheet.innerHTML = `${html}<div class="grab"></div>`; sheet.hidden = scrim.hidden = false; sheet.scrollTop = y; };
+const show = (html, keep) => { const y = keep ? sheet.scrollTop : 0; if (sheet.hidden) { sheet.classList.remove("in"); void sheet.offsetWidth; sheet.classList.add("in"); } sheet.innerHTML = `${html}<div class="grab"></div>`; sheet.hidden = scrim.hidden = false; sheet.scrollTop = y; };
 /* a phone keyboard covers the page without resizing it, so fit the sheet to the part still visible */
 const port = window.visualViewport;
 const fit = () => {
@@ -729,8 +719,8 @@ const panelHtml = () => {
   return !x ? rootPanel() : sel.type === "habit" ? habitPanel(x) : groupPanel(x);
 };
 /* redraw the screen, and the open node sheet if there is one */
-const refresh = () => { const y = $("#panel") ? $("#panel").scrollTop : 0; render(); if ($("#panel")) $("#panel").scrollTop = y; if (open && open.type === "node") show(panelHtml(), true); };
-const select = (type, id) => { sel = { type, id }; close(); if (wide.matches) tab = "today"; if (!wide.matches) { open = { type: "node" }; show(panelHtml()); } render(); };
+const refresh = () => { render(); if (open && open.type === "node") show(panelHtml(), true); };
+const select = (type, id) => { sel = { type, id }; close(); open = { type: "node" }; show(panelHtml()); render(); };
 
 /* ---------- sheets ---------- */
 const calendarSheet = first => {
@@ -785,7 +775,6 @@ const manageSheet = keep => {
 const allTimeSheet = () => {
   open = { type: "alltime" }; const n = loggedDays().length;
   show(`<div class="shd"><h2>All Time</h2>${X_BTN}</div><div class="sh"><h3>Activity</h3><span>${n} ${n === 1 ? "day" : "days"} with a check-off</span></div>${heat(null, true, weekLine, true)}`);
-  sheet.style.maxWidth = `${Math.min(1088, Math.max(520, allWeeks() * 18 + 40))}px`; /* on a computer, as wide as its weeks need */
 };
 const payoutSheet = keep => {
   open = { type: "payouts" }; const now = thisMonth(), months = [], paid = S.paid || {};
@@ -960,7 +949,7 @@ document.addEventListener("click", e => {
   switch (d.a) {
     case "yes": { const f = onYes; onYes = null; dialog.close(); if (f) f(); return; }
     case "no": return dialog.close();
-    case "close": return b.closest("#panel") ? select("root") : close();
+    case "close": return close();
     case "manage": reordering = false; return manageSheet();
     case "reorder": reordering = !reordering; return manageSheet();
     case "settings": return goTab("settings");
@@ -1056,7 +1045,7 @@ document.addEventListener("submit", e => {
   save(); render();
   if (kind === "group" || back === "manage") manageSheet(); else select(sel.type, sel.id);
 });
-document.addEventListener("keydown", e => { if (e.key !== "Escape" || dialog.open) return; if (!sheet.hidden) close(); else if ($("#panel")) select("root"); });
+document.addEventListener("keydown", e => { if (e.key !== "Escape" || dialog.open) return; if (!sheet.hidden) close(); });
 /* move to the new day at midnight, or on return to the app. A note being typed keeps its day open. */
 const newDay = () => {
   const t = today(); if (t === lastToday) return;
@@ -1069,7 +1058,6 @@ atMidnight();
 
 if (fresh) NEWS.forEach(x => snooze(x.id, NEVER));
 migrate(); filter = firstFilter(); save(); render();
-wide.addEventListener("change", () => { close(); render(); });
 /* an optional starter.json beside the app fills an empty first run; it holds personal data, so it is not in the repository */
 if (fresh || S.sample) fetch("starter.json").then(r => r.ok ? r.json() : null).then(x => { if (!x || !valid(x)) return; if (fresh) { S = x; migrate(); save(); } else starter = x; render(); }).catch(() => {});
 if ("serviceWorker" in navigator && location.protocol === "https:" && !location.hostname.endsWith("claude.ai")) {

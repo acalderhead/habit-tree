@@ -724,10 +724,6 @@ def test_tabs(new_app, server):
     app.click("[data-v=tree]")
     page.reload()
     assert page.locator(".tree").count() == 1 and page.locator("#today").count() == 0  # the choice is kept
-    page.set_viewport_size({"width": 1200, "height": 812})
-    page.wait_for_selector("#today")
-    assert page.locator(".tree").count() == 1 and page.locator("#today").count() == 1  # room for both
-    assert box(".tabs")["y"] < 56
 
 
 def test_add_a_project_with_tasks(new_app, server):
@@ -1249,14 +1245,15 @@ def test_past_year(new_app, server):
     assert app.page.evaluate(f"{grid}.scrollLeft") == -300  # a redraw does not move it
 
 
-def test_wide_screen_uses_a_side_panel(new_app, server):
-    app = new_app(json.dumps(sample_state()), width=1200)
-    assert app.page.locator("#panel").count() == 0  # nothing open, so no panel
-    app.click("[data-h=h2]")
-    assert app.page.locator("#panel h2").inner_text() == "Read"
-    assert app.page.locator("#sheet").is_hidden()
-    app.click("#panel [data-a=close]")
-    assert app.page.locator("#panel").count() == 0
+def test_wide_screens_keep_the_phone_layout(new_app, server):
+    app = new_app(json.dumps(sample_state()), width=1440)
+    page = app.page
+    span = lambda item: (lambda b: (b["x"], b["width"]))(page.locator(item).bounding_box())
+    for name in ["list", "tree", "month", "progress", "settings"]:
+        app.view(name)
+        assert span("main") == span(".tabs") == span(".top") == (505, 430), name  # centered
+    app.click("#today [data-h=h2]")
+    assert span("#sheet") == (505, 430) and page.locator("#sheet h2").inner_text() == "Read"
 
 
 def test_version_numbers_match(new_app, server):
