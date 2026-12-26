@@ -1,6 +1,6 @@
 {
   "name": "Habit Tree",
-  "short_name": "Habits",
+  "short_name": "Habit Tree",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

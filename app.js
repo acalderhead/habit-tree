@@ -116,7 +116,7 @@ const setValue = (h, v) => {
 /* ---------- bonuses ---------- */
 /* finance mode off hides every amount and changes none of them */
 const finance = () => S.finance !== false;
-const planName = () => S.title || "Habits";
+const planName = () => S.title || "Habit Tree";
 /* the plan's name is the page title, the base of the tree, and the name an iPhone offers for the home screen */
 const paintName = () => { $("h1").textContent = document.title = planName(); $("meta[name=apple-mobile-web-app-title]").content = planName(); };
 /* the percent of a month that can be missed while still reaching the full amount; the rest is the goal */
@@ -693,7 +693,7 @@ const amountSheet = () => {
 const settingsSheet = () => {
   open = { type: "settings" };
   show(`<div class="shd"><h2>Settings</h2>${X_BTN}</div>
-  <label class="f">Plan Name<input name="plan" maxlength="40" value="${esc(S.title || "")}" placeholder="Habits" autocomplete="off" enterkeyhint="done"></label>
+  <label class="f">Plan Name<input name="plan" maxlength="40" value="${esc(S.title || "")}" placeholder="Habit Tree" autocomplete="off" enterkeyhint="done"></label>
   <div class="sec"><h3>Finance Mode</h3>${pick("finance", "Finance Mode", [["on", "On"], ["off", "Off"]], finance() ? "on" : "off")}<p class="tip">Off hides every dollar amount. Nothing is deleted.</p>
   ${finance() && sharing().length ? `<div class="btns"><button class="btn" type="button" data-a="amount">Monthly Amount: ${monthTotal() ? money(monthTotal()) : "Not Set"}</button></div>` : ""}</div>
   <div class="sec"><h3>Tolerance</h3>${pick("tolerance", "Tolerance", [0, 5, 10, 15, 20].map(n => [String(n), `${n}%`]), String(tolerance()))}<p class="tip">How much of a month you can miss and still ${finance() ? "earn the full amount" : "reach the goal"}. Habits with their own goal keep it. Earlier months keep their amounts.</p></div>

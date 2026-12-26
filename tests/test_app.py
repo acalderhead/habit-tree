@@ -448,7 +448,7 @@ def test_by_weekday(new_app, server):
 def test_plan_name(new_app, server):
     app = new_app(json.dumps(plan([])), now="2026-12-21T12:00:00")
     names = lambda: [app.page.locator("h1").inner_text(), app.page.locator("[data-root] .gn").inner_text(), app.page.title(), app.page.locator("meta[name=apple-mobile-web-app-title]").get_attribute("content")]
-    assert names() == ["Habits"] * 4
+    assert names() == ["Habit Tree"] * 4
     app.click("[data-a=settings]")
     app.page.fill("[name=plan]", "  My <Wellness> Plan ")
     app.click("#sheet [data-pick=finance][data-v=off]")  # the tap that ends the typing also lands
@@ -458,7 +458,7 @@ def test_plan_name(new_app, server):
     app.click("[data-a=settings]")
     app.page.fill("[name=plan]", "")
     app.click("[data-a=close]")
-    assert names() == ["Habits"] * 4
+    assert names() == ["Habit Tree"] * 4
 
 
 def test_tolerance(new_app, server):

@@ -60,7 +60,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 - `archivedOn`: first day the item is hidden. Items archived before this field existed do not have it.
 
 - `finance`: false hides every dollar amount. Amounts stay in the data and still set each habit's goal, and saving a form must not clear them. Travels with a backup.
-- `title`: the plan's name, set in Settings. It is the page title, the tree's base node, and the name an iPhone offers when adding to the home screen. "Habits" if missing.
+- `title`: the plan's name, set in Settings. It is the page title, the tree's base node, and the name an iPhone offers when adding to the home screen. "Habit Tree" if missing.
 - `tolerance`: percent of a month that can be missed while still reaching the full amount, 10 if missing. Changing it moves habits still on the old goal, from the current month on. Habits with their own goal keep it.
 - `budget`: `{ amount, through }`, the total for a month and the last month it was split for. `allocate()` runs on every save and splits the total across the month's habits by priority, to the cent. The results are stored in each `bonus`, so past months never change. Habits that start later this month share it too, and a paused habit keeps its part for the month if it was done. Without `budget`, amounts set on each habit in older versions still apply. With finance mode on and no amounts, a notification asks for one.
 - Projects share the total too. A project's part is split over the tasks on its list that month (`monthTasks()`), leaving out tasks finished earlier, and tolerance does not apply. Without tasks, marking it complete pays the whole part. A project with nothing left to do takes no part.
@@ -81,7 +81,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 
 - Page order: progress card, Today, Activity with its weekly line, tree. The page is one scroll, with no separate views.
 - Today shows one kind at a time: Day, Month (longer cadences), or Projects, in the tree's order. It opens on Day. Its title follows the choice: Today or the weekday, the month's name, or Projects. The Month and Projects links on the top card switch it and scroll to it.
-- Notifications open from a bell, which is left of the other icons and there only while something waits. There are four kinds: set a monthly amount, pay yourself for last month, back up (a week after the first check-off, then every 30 days), and new features (`NEWS`). Each goes away once handled. Not Now hides one for 7 days. What was hidden and the last backup are saved on the device, in `habitTree.notices` and `habitTree.backed`.
+- Notifications open from a bell, which is left of the other icons and there only while something waits. There are four kinds: set a monthly amount, pay yourself for finished months, back up (a week after the first check-off, then every 30 days), and new features (`NEWS`). Each goes away once handled. Not Now hides one for 7 days. What was hidden and the last backup are saved on the device, in `habitTree.notices` and `habitTree.backed`.
 - Payouts opens from the month's name on the top card.
 - Days You Miss Most has its own link under Activity. It counts daily habits only, up to yesterday.
 - The bell reminds about every unpaid month in the past year. It cannot reach a phone while the app is closed.
