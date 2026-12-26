@@ -5,7 +5,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-ap
 button{font:inherit;color:inherit}
 .top,main{max-width:520px;margin:0 auto;padding:0 var(--s4)}
 .top{display:flex;align-items:center;justify-content:space-between;height:56px}
-h1{font-size:22px;font-weight:600;margin:0}
+h1{font-size:22px;font-weight:600;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tools{flex:none}
 h2{font-size:17px;font-weight:600;margin:0}
 .tools{display:flex;gap:var(--s1)}
 .ib{width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:10px;background:none;color:var(--mute);cursor:pointer}
@@ -24,8 +25,9 @@ h2{font-size:17px;font-weight:600;margin:0}
 .mh{display:flex;align-items:baseline;gap:var(--s2);height:30px;white-space:nowrap;color:var(--mute);font-size:13px}
 .mh b{font-size:22px;font-weight:600;color:var(--ink)}
 .mh .side{margin-left:auto;display:flex;gap:var(--s3)}
-.side .lk{display:inline-flex;align-items:center}
-.side svg{width:14px;height:14px;margin-right:-4px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.more{display:flex;justify-content:flex-end;margin-top:var(--s3)}
+.side .lk,.more .lk{display:inline-flex;align-items:center}
+.side svg,.more svg{width:14px;height:14px;margin-right:-4px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .mt .bar{position:relative;margin-top:var(--s1);overflow:visible}
 .mh>svg{flex:none;overflow:visible;height:.7em;height:1cap;fill:none;stroke:var(--acc);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .win .bar i{position:relative;overflow:hidden}
@@ -63,6 +65,8 @@ h2{font-size:17px;font-weight:600;margin:0}
 .w .cn i{position:absolute;left:0;top:27px}
 .w .pn{height:44px;align-items:flex-start;padding-left:0}
 .w .pn .pd{position:absolute;left:0;top:30px}
+.w .pn[data-root]{height:66px}
+.w .pn[data-root] .pd{top:52px}
 .hn{position:absolute;right:0;display:flex;align-items:center}
 .mk{flex:none;width:40px;height:100%;display:grid;place-items:center;border:0;padding:0;background:none;cursor:pointer}
 .mk svg{width:22px;height:22px;background:var(--card);border-radius:50%}
@@ -87,24 +91,38 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .pick button{flex:1;min-height:40px;border:1px solid transparent;border-radius:8px;padding:0 var(--s1);background:none;color:var(--mute);font-size:13px;white-space:nowrap;cursor:pointer}
 .pick [aria-pressed=true]{background:var(--card);border-color:var(--line);color:var(--ink)}
 h3+.pick{margin:var(--s2) 0}
-h3+.tip{margin-top:var(--s1)}
+h3+.tip,#notice h2+.tip{margin-top:var(--s1)}
 /* heatmap + bars */
 .sh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:var(--s3)}
 .sh span{color:var(--mute);font-size:13px}
 /* a year is wider than a phone, so it scrolls. Right to left makes it open on this week. */
-.hms{overflow-x:auto;direction:rtl;margin:0 -2px;padding:2px}
-.hm,.hmm{direction:ltr;display:grid;grid-template-columns:repeat(53,minmax(15px,1fr));gap:3px;min-width:max-content}
+.hms::-webkit-scrollbar{display:none}
+.hms{scrollbar-width:none;overflow-x:auto;direction:rtl;container-type:inline-size;margin:0 -2px;padding:2px}
+.hm,.hmm,.lnm,.lnw{direction:ltr;display:grid;grid-template-columns:repeat(var(--n),minmax(15px,1fr));gap:3px;min-width:max-content}
 .hm{grid-auto-flow:column;grid-template-rows:repeat(7,1fr)}
 .hmm{margin-top:var(--s2);color:var(--mute);font-size:13px;line-height:1.2}
 .hmm span{grid-row:1;white-space:nowrap}
 .hm button{aspect-ratio:1;border:0;border-radius:3px;padding:0;background:var(--line);cursor:pointer}
+.hm button{position:relative}
+.hm button::before{content:"";position:absolute;inset:-2px;border:0 solid var(--mute)}
+.hm .et::before{border-top-width:1px}.hm .eb::before{border-bottom-width:1px}.hm .el::before{border-left-width:1px}.hm .er::before{border-right-width:1px}
+/* the heading stays put while the line scrolls under it */
+.stick{direction:ltr;position:sticky;left:0;right:0;width:100cqi;margin:var(--s4) 0 var(--s3)}
+.stick .sh{margin:0}
+.ln{position:relative;direction:ltr;min-width:max-content;height:80px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.ln>*{position:absolute;inset:0}
+.ln>.lnw{position:relative;height:100%}
+.ln svg{width:100%;height:100%;overflow:visible}
+.ln path{fill:none;stroke:var(--acc);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.lnm i{grid-row:1;margin-left:-2px;border-left:1px solid var(--line)}
+.lnw button{position:relative;border:0;padding:0;background:none;cursor:pointer}
+.lnw button::after{content:"";position:absolute;left:50%;top:var(--y);width:9px;height:9px;margin:-4.5px;border-radius:50%;box-shadow:0 0 0 2px var(--card);background:var(--acc);opacity:0}
+.lnw .now::after,.lnw .at::after{opacity:1}
+/* this week is not over, so its point is hollow */
+.lnw .now::after{background:var(--card);border:2px solid var(--acc)}
 .hm button.sel{outline:1.5px solid var(--ink);outline-offset:1px}
-.hmk{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;margin-top:var(--s2)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:var(--s2) var(--s4);margin:0;font-size:15px}
 .kv dt{color:var(--mute)}.kv dd{margin:0;text-align:end}
-.wk{display:flex;align-items:flex-end;gap:1px;height:72px}
-.wk i{flex:1;background:var(--acc);border-radius:2px 2px 0 0;min-height:2px;opacity:.85}
-.wk i.z{background:var(--line);opacity:1}
 /* sheet */
 #scrim{position:fixed;inset:0;background:rgb(0 0 0/.35);z-index:10}
 /* sheets come down from the top, clear of the phone keyboard. --vt and --vh are the visible part of the screen */
@@ -139,14 +157,14 @@ label.f input,label.f select{display:block;width:100%;margin-top:var(--s1);font:
 .cal button:disabled{background:none;cursor:default}
 .cal .now{box-shadow:inset 0 0 0 1.5px var(--mute)}
 .cal .sel{box-shadow:inset 0 0 0 2px var(--ink)}
-.oth h3{margin:var(--s4) 0 0;font-size:13px;color:var(--mute)}.oth h3:first-child{margin-top:0}
+#today{scroll-margin-top:var(--s3)}
 #today h2{margin-bottom:var(--s3)}
 #today .pick{margin-bottom:var(--s1)}
 #today .tip{margin:var(--s3) 0 0}
-.oth .ml li{border:0}
-.oth .sub{white-space:nowrap}
-.oth .due{color:var(--ink)}
-.oth .mk{height:44px;width:32px}
+#today .ml li{border:0}
+#today .sub{white-space:nowrap}
+#today .due{color:var(--ink)}
+#today .mk{height:44px;width:32px}
 #toast{position:fixed;left:50%;bottom:calc(var(--s5) + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:12;display:flex;gap:var(--s4);align-items:center;white-space:nowrap;padding:var(--s3) var(--s4);border-radius:10px;background:var(--ink);color:var(--card)}
 #toast[hidden]{display:none}
 .confetti{position:fixed;inset:0;width:100%;height:100%;z-index:13;pointer-events:none}
@@ -190,7 +208,9 @@ form[data-kind=okr] .kpi,form[data-kind=kpi] .okr{display:none}
 @media(min-width:960px){
 .top,main{max-width:1120px}
 /* fixed squares, so opening the panel does not change the card's height and move the tree */
-.col .hm,.col .hmm{grid-template-columns:repeat(53,16.9px)}
+.col :is(.hm,.hmm,.lnm,.lnw){grid-template-columns:repeat(var(--n),16.9px)}
+/* those columns do not stretch, so the line must not either */
+.col .ln svg{width:calc(var(--n)*19.9px - 3px)}
 main:has(#panel){display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:var(--s4);align-items:start}
 #panel{position:sticky;top:var(--s4);max-height:calc(100vh - 2*var(--s4));overflow-y:auto}
 }

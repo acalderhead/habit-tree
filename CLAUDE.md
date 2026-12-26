@@ -39,7 +39,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 ## Data
 
 ```
-{ v: 1, sample: bool, title?, about?, finance?,
+{ v: 1, sample: bool, title?, about?, finance?, tolerance?,
   groups:   [{ id, name, order, archived, archivedOn?, about?, areas?: [{ name, about? }] }],
   habits:   [{ id, name, groupId, value, order, archived, created, archivedOn?, past?,
                kind?, cadence?, spans?, bonus?, area?, about?, code?, due?, follows?, tasks?, finished? }],
@@ -60,29 +60,32 @@ The service worker registers on https only. Local runs do not use it unless a te
 - `archivedOn`: first day the item is hidden. Items archived before this field existed do not have it.
 
 - `finance`: false hides every dollar amount. Amounts stay in the data and still set each habit's goal, and saving a form must not clear them. Travels with a backup.
+- `title`: the plan's name, set in Settings. It is the page title, the tree's base node, and the name an iPhone offers when adding to the home screen. "Habits" if missing.
+- `tolerance`: percent of a month that can be missed while still reaching the full amount, 10 if missing. Changing it moves habits still on the old goal, from the current month on. Habits with their own goal keep it.
+- The monthly amount is not stored. It is the sum of the active habits' amounts. Setting a new total scales them, and the first total is split evenly. With finance mode on and no amounts, a notice above the top card asks for one.
 - `sample`: true only in data from versions that started with sample habits. Settings still offers to clear it.
 
 ## Status
 
 `status()` works it out for the day on screen:
 
-- Daily: points behind the pace needed for the full amount. Up to 5 is on track, up to 15 is at risk, more is off track. Habits without a bonus use 90% of the month.
+- Daily: points behind the pace needed for the full amount. Up to 5 is on track, up to 15 is at risk, more is off track. Habits without a bonus use the tolerance setting, so 90% of the month by default.
 - Weekly and longer: one full period missed in a row is at risk, two or more is off track.
 - OKR: "In progress" without a due date. With one, on track until 7 days before it, then at risk, and off track once it passes.
 
 ## Design rules
 
-- Page order: progress card, Today, Activity, Earned, tree. The page is one scroll, with no separate views.
-- Today shows one kind at a time: Day, Month (longer cadences), or Projects, in the tree's order. It opens on Day.
+- Page order: progress card, Today, Activity with its weekly line, tree. The page is one scroll, with no separate views.
+- Today shows one kind at a time: Day, Month (longer cadences), or Projects, in the tree's order. It opens on Day. Its title follows the choice: Today or the weekday, the month's name, or Projects. The Month and Projects links on the top card switch it and scroll to it.
 - The icons along the top are Manage, light or dark, and Settings, in that order. Adding an item is inside Manage. Backups are inside Settings.
 - The theme is saved in `habitTree.theme`, never in a backup. Without a theme, the app follows the device. Only the icon changes it, and switching back to the device's own look follows the device again.
-- Activity and Earned by week cover the past year: this week and the 52 before it. Activity scrolls sideways on a phone and opens on this week.
+- The weekly line shows Done (habit check-offs) or Earned, opens on Done, and shows only Done with finance mode off. The choice is saved in `habitTree.line`.
+- Activity and the weekly line share one card and one scroll, and cover the past year: this week and the 52 before it. Each point on the line sits under its week's column, so both use the same grid columns. This week's point is hollow. Tapping a week shows its amount in the heading. See All Time opens both in a sheet, from the first check-off on, where January is labeled with its year. Activity scrolls sideways on a phone, without a scroll bar, and opens on this week. A thin line outlines each month. Squares have four levels: blank, up to a third done, up to two thirds, and more.
 - Every tap redraws the page, so keep it fast with years of history. Date math is remembered with `memo()`.
-- `pick()` draws every row of choices: the Today card and the tree's filter. The tree opens on All.
+- `pick()` draws every row of choices: the Today card, the weekly line, finance mode, and the tree's filter. The tree opens on All.
 - The top card keeps the same height on every day. Add no row that depends on the day.
 - The card has five bars: daily habits done today, money today, longer cadences kept this month, projects (OKRs) finished, and money this month.
 - A week, 2 weeks, or month counts once, toward the month that holds most of its days (`home()`), and stays open until it ends. Money follows the same rule.
-- Longer cadences and projects each open their own list, in the tree's order, without lines.
 - A past day shows progress, notes, and totals as of that day. Names, cadence, and due dates are not kept by date, so edits to them change past days too.
 - Sheets come down from the top, because the phone keyboard covers the bottom. They shrink to fit above it.
 - The calendar is always six weeks tall, so its arrows stay put.
