@@ -1,6 +1,6 @@
 /* Habit Investor: all data lives in this browser's localStorage under one key. */
 (() => {
-const KEY = "habitTree.v1", VERSION = 30; /* the same number as in sw.js */
+const KEY = "habitTree.v1", VERSION = 31; /* the same number as in sw.js */
 const $ = s => document.querySelector(s);
 const app = $("#app"), sheet = $("#sheet"), scrim = $("#scrim"), dialog = $("#ask");
 const framed = self !== top; /* a claude.ai preview blocks browser dialogs, and saves files its own way */
@@ -139,7 +139,7 @@ const firstPlan = () => Object.keys(S.plans || {}).sort()[0] || "9999-99";
 const lastPlan = (m, test = () => true) => { const k = Object.keys(S.plans || {}).filter(x => x < m && test(S.plans[x])).sort().pop(); return k && S.plans[k]; };
 /* misses allowed in month m: its plan's, or the plan's before it */
 const missesIn = m => ((planOf(m) || {}).misses ? planOf(m) : lastPlan(m, p => p.misses) || {}).misses || { daily: 3, weekly: 0 };
-/* h.bonus holds { "YYYY-MM": { amount, days? } }. An entry applies from its month until the next entry. days is the item's own goal, in times a month, and replaces the misses allowed. */
+/* h.bonus holds { "YYYY-MM": { amount } }. An entry applies from its month until the next entry. */
 const goalOn = (h, k) => { const m = Object.keys(h.bonus || {}).filter(x => x <= k.slice(0, 7)).sort().pop(); return m ? h.bonus[m] : null; };
 /* a month pays only what its plan holds. Until it is committed to, it pays nothing, and committing later counts what was already done. */
 const bonusOn = (h, k) => {
@@ -148,9 +148,7 @@ const bonusOn = (h, k) => {
 };
 /* how many times earn the full amount in the month of k */
 const timesIn = (h, m) => cadence(h) === "daily" ? daysIn(m + "-01") : periodsIn(h, m).length;
-const fullCount = (h, k, b = goalOn(h, k) || {}, misses = missesIn(k.slice(0, 7))) => {
-  const times = timesIn(h, k.slice(0, 7)); return b.days ? Math.min(b.days, times) : Math.max(1, times - (misses[cadence(h)] || 0));
-};
+const fullCount = (h, k, misses = missesIn(k.slice(0, 7))) => Math.max(1, timesIn(h, k.slice(0, 7)) - (misses[cadence(h)] || 0));
 /* only the first check-off in a week, 2 weeks or month counts */
 const counts = (h, k) => { if (!done(k, h.id)) return false; if (cadence(h) === "daily") return true; for (let d = add(k, -1); period(h, d) === period(h, k); d = add(d, -1)) if (done(d, h.id)) return false; return true; };
 const countTo = (h, k, m = k.slice(0, 7)) => { let n = 0; for (let d = LENGTH[cadence(h)] ? add(m + "-01", -13) : m + "-01"; d <= k; d = add(d, 1)) if (counts(h, d) && home(h, d) === m) n++; return n; };
@@ -189,10 +187,6 @@ const earnedOn = (h, k) => {
   if (!done(k, h.id)) return 0; const m = home(h, k), first = m + "-01", n = bonusOn(h, first) && counts(h, k) ? countTo(h, k, m) : 0; return cents(valueOn(h, k) + (n ? bonusTo(h, first, n) - bonusTo(h, first, n - 1) : 0));
 };
 /* a habit's own goal, from this month on. A month already planned ahead follows it too. */
-const setGoal = (h, days) => {
-  const now = thisMonth(), old = goalOn(h, now + "-01") || { amount: 0 }; if ((old.days || 0) === days) return;
-  const all = { ...h.bonus, [now]: old }; Object.keys(all).filter(m => m >= now).forEach(m => { all[m] = { amount: all[m].amount, ...(days ? { days } : {}) }; }); h.bonus = all;
-};
 /* who shares the month's total as of day k: whatever is active then or starts later that month, and anything already done that month */
 const shares = (h, k) => {
   const m = k.slice(0, 7), here = liveOn(h, k) && groupLive(h, k) && (activeOn(h, k) || (h.spans || []).some(p => p.from > k && p.from.slice(0, 7) === m));
@@ -218,10 +212,10 @@ const migrate = () => {
     Object.values(S.plans || {}).forEach(p => up(p.items)); Object.values(S.drafts || {}).forEach(d => up(d.parts));
     S.habits.forEach(h => { if (h.priority === 3) h.priority = 4; });
   }
-  /* The misses allowed were once a percent of the month, for the whole app and then for each plan. An item with a percent of its own keeps it as a number of times. */
+  /* The misses allowed were once a percent of the month, for the whole app and then for each plan. An item could also have a goal of its own, which is dropped. */
   const plans = S.plans || {}, old = m => { const k = Object.keys(plans).filter(x => x <= m && plans[x].tolerance !== undefined).sort().pop(); return k ? plans[k].tolerance : S.tolerance ?? 10; };
   const toMisses = pct => ({ daily: Math.min(MISSES.daily, Math.round(31 * pct / 100)), weekly: 0 });
-  S.habits.forEach(h => Object.entries(h.bonus || {}).forEach(([m, x]) => { if (x.pct) h.bonus[m] = { amount: x.amount, ...(x.pct === 100 - old(m) || isOkr(h) ? {} : { days: Math.max(1, Math.round(x.pct / 100 * timesIn(h, m))) }) }; }));
+  S.habits.forEach(h => Object.entries(h.bonus || {}).forEach(([m, x]) => { if (x.pct || x.days) h.bonus[m] = { amount: x.amount }; }));
   Object.entries(plans).map(([m, p]) => [p, p.misses || toMisses(old(m))]).forEach(([p, misses]) => { p.misses = misses; delete p.tolerance; });
   Object.values(S.drafts || {}).forEach(d => { if (d.tolerance !== undefined) d.misses = d.misses || toMisses(d.tolerance); delete d.tolerance; });
   delete S.tolerance;
@@ -257,12 +251,10 @@ const stage = (m, id) => {
   if (has() === was) (was ? out : plus).push(id);
   setDraft(m, { out, add: plus });
 };
-/* a habit with its own goal keeps it from month to month */
-const goalIn = (h, x) => { const { days } = goalOn(h, x.m + "-01") || {}; return days ? { days } : {}; };
 const commit = m => {
-  const x = draftOf(m), now = thisMonth(), goals = x.hs.map(h => goalIn(h, x)), pool = candidates(m);
+  const x = draftOf(m), now = thisMonth(), pool = candidates(m);
   x.hs.forEach((h, i) => {
-    h.bonus = { ...h.bonus, [m]: { amount: x.amounts[i], ...goals[i] } };
+    h.bonus = { ...h.bonus, [m]: { amount: x.amounts[i] } };
     if (weightIn(x.parts[i]) !== weightOf(h)) h.priority = weightIn(x.parts[i]); /* the weight carries over to the next month, a boost does not */
     if (!pool.includes(h)) setStart(h, m === now ? today() : m + "-01");
   });
@@ -544,6 +536,10 @@ const punchTab = () => {
 
 /* Text sits in a locked field with a pencil, so unlocking it moves nothing. A check, Enter, or any other tap locks it again. */
 let typing = "";
+/* the open menu of misses, "daily" or "weekly". The next tap picks from it, opens the other one, or closes it. */
+let menu = "";
+const openMenu = k => { menu = k; render(); $(".menu [aria-pressed=true]").focus({ preventScroll: true }); };
+const closeMenu = () => { const k = menu; menu = ""; render(); $(`[data-drop=${k}]`).focus({ preventScroll: true }); };
 const field = (name, value, label, more = "") => { const on = typing === name; return `<span class="ed"><input name="${name}" value="${esc(value)}" aria-label="${label}" autocomplete="off" ${more} ${on ? "" : `readonly tabindex="-1"`}><button type="button" ${on ? `data-a="typed" aria-label="Done"` : `data-field="${name}" aria-label="Edit ${label}"`}>${on ? CHECK : PENCIL}</button></span>`; };
 /* an amount is changed from its dollars, so the cursor starts before the cents */
 const typeIn = name => { typing = name; render(); const x = $(`[name=${name}]`), at = /\.\d\d$/.test(x.value) ? x.value.length - 3 : x.value.length; x.focus(); x.setSelectionRange(at, at); };
@@ -592,7 +588,7 @@ const planningTab = () => {
   const m = planMonth, x = planData(), can = planOpen(m), days = daysIn(m + "-01"), got = can ? 0 : cents(earnedIn(m));
   return `${arrows("data-mo", ["Month before", m > first], ["Month after", m < last], `<button type="button" class="d" data-a="months" aria-label="${fmt(m + "-01", { month: "long", year: "numeric" })}. Choose a month"><b>${fmt(m + "-01", { month: "long", year: "numeric" })}</b>${DOWN}</button>`, `<button type="button" class="back${m > now ? " flip" : ""}" data-pm="${now}" aria-label="Back to this month" ${m === now ? "disabled" : ""}>${TO_NOW}</button>`)}
   ${finance() ? set(can ? `Total for ${monthName(m)}` : `Earned in ${monthName(m)}`, "", can ? field("total", x.amount ? money(x.amount) : "", `Total for ${monthName(m)}`, `inputmode="decimal" placeholder="$0.00"`) : `<span>${money(got)} <span class="m">of ${money(x.amount)}</span></span>`) : ""}
-  ${set("Misses Allowed", "", `<span class="misses">${Object.keys(MISSES).map(k => { const text = `<span>${x.misses[k]} ${CADENCE[k][0]}</span>`; return can ? `<span class="ed">${text}${PENCIL}<select name="misses" data-k="${k}" aria-label="Misses allowed, ${k} habits">${Array.from({ length: MISSES[k] + 1 }, (_, n) => `<option ${n === x.misses[k] ? "selected" : ""}>${n}</option>`).join("")}</select></span>` : text; }).join("")}</span>`)}
+  ${set("Misses Allowed", "", `<span class="misses">${Object.keys(MISSES).map(k => { const text = `<span>${x.misses[k]} ${CADENCE[k][0]}</span>`; return can ? `<span class="drop"><button class="ed" type="button" data-drop="${k}" aria-haspopup="true" aria-expanded="${menu === k}" aria-label="Misses allowed, ${k} habits: ${x.misses[k]}">${text}${PENCIL}</button>${menu === k ? `<span class="menu" role="group" aria-label="Misses allowed, ${k} habits">${Array.from({ length: MISSES[k] + 1 }, (_, n) => `<button type="button" data-miss="${n}" aria-pressed="${n === x.misses[k]}">${n}</button>`).join("")}</span>` : ""}</span>` : text; }).join("")}</span>`)}
   ${pick("plan", "Show", [["month", "Plan"], ["ideas", "Ideas"]], planView)}<div id="plist">${planList(x)}</div>`;
 };
 /* while the total is being typed, everything around the field follows it */
@@ -728,7 +724,7 @@ const planNote = h => { const m = thisMonth(); return day.slice(0, 7) === m && c
 const planBlock = h => {
   const m = planMonth, can = planOpen(m), x = can ? draftOf(m) : pastOf(m), i = x.hs.indexOf(h), name = monthName(m), rows = [];
   if (i >= 0 && finance() && x.amounts[i]) {
-    const parts = x.parts[i], amount = x.amounts[i], n = isOkr(h) ? monthTasks(h, m).length : fullCount(h, m + "-01", can ? goalIn(h, x) : undefined, x.misses), times = Math.max(1, Math.ceil(n - 1e-9));
+    const parts = x.parts[i], amount = x.amounts[i], n = isOkr(h) ? monthTasks(h, m).length : fullCount(h, m + "-01", x.misses), times = Math.max(1, Math.ceil(n - 1e-9));
     if (parts) rows.push(["Weight", weightText(parts)]);
     rows.push([can ? "Pays Up To" : "Earned", money(amount)]);
     if (can) rows.push(isOkr(h) ? n ? ["Each Task", `${rate(amount, n)}, ${n} ${n === 1 ? "task" : "tasks"}`] : ["When Finished", money(amount)] : ["Each Time", `${rate(amount, n)}, up to ${times === 1 ? "once" : `${times} times`}`]);
@@ -789,7 +785,7 @@ const monthsSheet = year => {
 const howSheet = () => {
   open = { type: "how" };
   const m = planMonth, x = planOpen(m) ? draftOf(m) : pastOf(m), total = x.amount || 100, parts = x.parts.reduce((a, b) => a + b, 0) || 1, one = total / parts, price = v => `${Math.abs(cents(v) - v) > 1e-9 ? "~" : ""}${money(v)}`;
-  const i = x.hs.findIndex(h => isDaily(h) && !(goalOn(h, m + "-01") || {}).days), h = x.hs[i], line = (a, b) => `<div class="r two"><span>${a}</span><span>${b}</span></div>`;
+  const i = x.hs.findIndex(isDaily), h = x.hs[i], line = (a, b) => `<div class="r two"><span>${a}</span><span>${b}</span></div>`;
   const step = (n, name, text, rows = "") => `<h3>${n}. ${name}</h3><p>${text}</p>${rows}`, six = (name, by) => `<div class="r six"><span>${name}</span>${WEIGHTS.map(w => `<span>${money(one * w * by)}</span>`).join("")}</div>`;
   const free = [x.misses.daily && `a daily habit ${x.misses.daily === 1 ? "once" : `${x.misses.daily} times`}`, x.misses.weekly && "a weekly habit once"].filter(Boolean).join(" and ");
   const example = () => { const days = daysIn(m + "-01"), miss = x.misses.daily, full = days - miss, amount = one * x.parts[i]; return `<div class="r cols"><span>${esc(h.name)}</span></div>${line(weightText(x.parts[i]), `up to ${money(amount)}`)}${line(`${days} days${miss ? `, less ${miss} ${miss === 1 ? "miss" : "misses"}` : ""}`, `${full} days`)}${line("Each time", rate(amount, full))}`; };
@@ -809,7 +805,7 @@ const nameLeft = t => Math.max(0, Math.min(NAME_MAX - t.length, Math.floor((NAME
 const formSheet = (kind, id, activate, okrNew) => {
   const isH = kind === "habit", x = id ? (isH ? S.habits : S.groups).find(o => o.id === id) : null, okr = x ? isOkr(x) : !!okrNew;
   open = { type: "form", kind, id, activate, back: open && open.type === "manage" ? "manage" : "node" };
-  const b = x && isH ? goalOn(x, today()) || {} : {}, opt = (v, label, on) => `<option value="${v}"${on ? " selected" : ""}>${label}</option>`, none = !groups().length;
+  const opt = (v, label, on) => `<option value="${v}"${on ? " selected" : ""}>${label}</option>`, none = !groups().length;
   const about = `<label class="f">Description<input name="about" maxlength="300" value="${esc(x && x.about || "")}" autocomplete="off"></label>`;
   const start = activate || (x && openSpan(x)) ? `<label class="f">Start Date<input name="from" type="date" value="${x && !activate ? openSpan(x).from : today()}"></label>` : "";
   const buttons = `<div class="btns">${x && !activate ? `<button class="btn" type="button" data-${x.archived ? "unarch" : "arch"}="${x.id}" data-kind="${kind}">${x.archived ? "Restore" : "Archive"}</button>` : ""}<button class="btn p" type="submit">${activate ? "Activate" : x ? "Save" : "Add"}</button></div></form>`;
@@ -826,7 +822,6 @@ const formSheet = (kind, id, activate, okrNew) => {
   ${x ? "" : `<label class="f okr">Tasks, One per Line<textarea name="tasks" rows="3" maxlength="2000"></textarea></label>
   <label class="f">Put It In<select name="to">${[["now", monthName(thisMonth())], ["next", monthName(nextMonth())], ["ideas", "Ideas"]].map(([v, t]) => opt(v, t, v === to)).join("")}</select></label>`}
   <details class="info opts"><summary>More Options${DOWN}</summary>${about}<label class="f okr">Due Date<input name="due" type="date" value="${x && x.due || ""}"></label><label class="f">Area<input name="area" maxlength="60" value="${esc(x && x.area || "")}" autocomplete="off"></label>${activate ? "" : start}
-  ${finance() ? `<div class="kpi"><label class="f">Times a Month for the Full Amount<input name="full" type="number" inputmode="numeric" min="1" max="31" step="1" value="${b.days || ""}" placeholder="Set by Misses Allowed"></label></div>` : ""}
   ${finance() && x && (x.value || x.past) ? `<label class="f">Value per Day ($)<input name="value" type="number" inputmode="decimal" min="0" step="0.25" required value="${x.value}"></label>` : ""}</details>`}
   ${buttons}`);
   if (!activate) sheet.querySelector("[name=name]").focus({ preventScroll: true });
@@ -1031,11 +1026,18 @@ const move = (kind, id, by) => {
 };
 const flipFinance = on => { if (on) delete S.finance; else S.finance = false; save(); settle(); };
 document.addEventListener("click", e => {
-  const b = e.target.closest("button,[data-day]"); if (!b) { if (e.target === scrim) close(); return; }
+  const b = e.target.closest("button,[data-day]");
+  if (menu) {
+    const { miss, drop } = b ? b.dataset : {}; if (drop && drop !== menu) return openMenu(drop);
+    if (miss) setDraft(planMonth, { misses: { ...draftOf(planMonth).misses, [menu]: +miss } });
+    return closeMenu();
+  }
+  if (!b) { if (e.target === scrim) close(); return; }
   const d = b.dataset;
   if (d.week) return readWeek(b);
   if (typing) { typing = ""; render(); }
   if (d.field) return typeIn(d.field);
+  if (d.drop) return openMenu(d.drop);
   toastBox.hidden = true;
   if (d.flip === "finance") return flipFinance(!finance());
   if (d.flip === "cheer") { pref("cheers", cheers() ? "off" : ""); return render(); }
@@ -1129,9 +1131,9 @@ document.addEventListener("click", e => {
     }, true);
   }
 });
-/* The page behind a sheet or dialog stays still. Hiding its scroll bar would shift the page, so scrolling is stopped instead. */
+/* The page behind a sheet, dialog, or menu stays still. Hiding its scroll bar would shift the page, so scrolling is stopped instead. */
 const holdPage = e => {
-  if ((sheet.hidden && !dialog.open) || e.ctrlKey || (e.touches && e.touches.length > 1)) return; /* two fingers zoom */
+  if ((sheet.hidden && !dialog.open && !menu) || e.ctrlKey || (e.touches && e.touches.length > 1)) return; /* two fingers zoom */
   const inside = !dialog.open && sheet.contains(e.target);
   if (!inside || (sheet.scrollHeight <= sheet.clientHeight && !e.target.closest(".hms,textarea"))) e.preventDefault();
 };
@@ -1155,7 +1157,6 @@ sheet.addEventListener("invalid", e => { const d = e.target.closest("details"); 
 document.addEventListener("change", e => {
   if (e.target.name === "note") { draft = null; return; } /* already saved */
   if (e.target.name === "total") { const x = planData(); e.target.value = x.amount ? money(x.amount) : ""; return; } /* not redrawn, so the tap that ends the typing still lands */
-  if (e.target.name === "misses") { setDraft(planMonth, { misses: { ...draftOf(planMonth).misses, [e.target.dataset.k]: +e.target.value } }); return render(); }
   if (e.target.name === "cadence") { $("#f").dataset.kind = e.target.value === "okr" ? "okr" : "kpi"; return; }
   if (e.target.name === "groupId") { const on = e.target.value === "new", box = $("#newgroup"); box.hidden = !on; box.querySelector("input").required = on; if (on) box.querySelector("input").focus(); return; }
   if (e.target.id !== "imp" || !e.target.files[0]) return;
@@ -1182,7 +1183,7 @@ const saveHabit = (f, id, activate) => {
   const set = (k, v) => { if (v) h[k] = v; else delete h[k]; };
   set("area", text("area")); set("about", text("about")); set("kind", okr && "okr"); set("due", okr && f.get("due"));
   const tasks = okr ? text("tasks").split("\n").map(x => x.trim().slice(0, 120)).filter(Boolean) : []; if (tasks.length) h.tasks = tasks.map(name => ({ id: uid(), name, from: today() }));
-  if (!okr) { h.cadence = f.get("cadence"); if (f.has("full")) setGoal(h, Math.min(31, Math.max(0, Math.round(+f.get("full") || 0)))); }
+  if (!okr) { h.cadence = f.get("cadence"); }
   const from = f.get("from"), now = openSpan(h);
   if (from && (activate || (now && now.from !== from))) setStart(h, from);
   sel = { type: "habit", id: h.id };
@@ -1208,8 +1209,13 @@ document.addEventListener("submit", e => {
   save(); render();
   if (kind === "group" || back === "manage") manageSheet(); else select(sel.type, sel.id);
 });
+/* a tap never outlines the button it lands on; moving by keyboard still does */
+document.addEventListener("pointerdown", () => { document.documentElement.dataset.tap = ""; }, true);
+document.addEventListener("keydown", e => { if (e.key === "Tab" || e.key.startsWith("Arrow")) delete document.documentElement.dataset.tap; }, true);
 document.addEventListener("keydown", e => {
   if (typing && e.target.name === typing && ["Enter", "Escape"].includes(e.key)) { const was = typing; e.preventDefault(); typing = ""; render(); return $(`[data-field=${was}]`).focus(); }
+  if (menu && e.key === "Escape") return closeMenu();
+  if (menu && ["ArrowDown", "ArrowUp"].includes(e.key)) { e.preventDefault(); const x = document.activeElement, to = e.key === "ArrowDown" ? x.nextElementSibling : x.previousElementSibling; if (to && x.dataset.miss) to.focus(); return; }
   if (e.key !== "Escape" || dialog.open) return; if (!sheet.hidden) close(); else if (PAGES[tab]) closePage(); });
 /* move to the new day at midnight, or on return to the app. A note being typed keeps its day open. */
 const newDay = () => {

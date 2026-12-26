@@ -290,12 +290,12 @@ def test_bonus_pays_a_daily_rate_up_to_the_cap(new_app, server):
         app = new_app(json.dumps(plan(december(count), **bonus(50, pct=90))), now=MONTH_END)
         assert app.total() == f"{total} past year", (count, app.total())
     app = new_app(json.dumps(plan(december(25), **bonus(30, days=20))), now=MONTH_END)
-    assert app.total() == "$30.00 past year"
+    assert app.total() == "$26.79 past year"  # an item once had its own goal; only the misses allowed count now
 
 
 def test_bonus_counts_a_week_once(new_app, server):
-    app = new_app(json.dumps(plan(["2026-12-07", "2026-12-08"], cadence="weekly", **bonus(20, days=4))), now=MONTH_END)
-    assert app.total() == "$5.00 past year"
+    app = new_app(json.dumps(plan(["2026-12-07", "2026-12-08"], cadence="weekly", **bonus(20))), now=MONTH_END)
+    assert app.total() == "$4.00 past year"
 
 
 def test_bonus_change_keeps_past_months(new_app, server):
@@ -616,7 +616,7 @@ def test_payouts(new_app, server):
 
 def test_a_month_is_paid_after_its_last_week(new_app, server):
     # the week of December 27 belongs to December, and ends on January 2
-    app = new_app(json.dumps(plan(["2026-12-07"], cadence="weekly", **bonus(20, days=4))), now="2027-01-02T12:00:00")
+    app = new_app(json.dumps(plan(["2026-12-07"], cadence="weekly", **bonus(20))), now="2027-01-02T12:00:00")
     app.click(".bell")
     assert app.page.locator("[id^=note-pay-]").count() == 0
     app.click("[data-a=close]", "#app [data-a=payouts]")
@@ -626,7 +626,7 @@ def test_a_month_is_paid_after_its_last_week(new_app, server):
     app.page.clock.set_fixed_time("2027-01-03T12:00:00")
     app.page.reload()
     app.click("#app [data-a=payouts]", "[data-paid='2026-12']", "[data-a=yes]")
-    assert app.stored()["paid"]["2026-12"]["amount"] == 5
+    assert app.stored()["paid"]["2026-12"]["amount"] == 4
 
 
 def test_a_task_from_a_paid_month_stays_done(new_app, server):
@@ -664,31 +664,27 @@ def test_misses_allowed(new_app, server):
                        {**base, "id": "h3", "bonus": {"2026-11": {"amount": 30, "pct": 60}}}]
     app = new_app(json.dumps(state), now="2026-12-21T12:00:00")
     app.view("month")
-    row = lambda: app.page.locator(".misses .ed > span").all_inner_texts()
+    page = app.page
+    row = lambda: page.locator(".misses .ed > span").all_inner_texts()
     assert row() == ["3 Daily", "0 Weekly"]  # the usual
-    assert [app.page.locator(f"[name=misses][data-k={k}] option").all_inner_texts() for k in ("daily", "weekly")] == [list("012345"), list("01")]
-    app.page.select_option("[data-k=daily]", "5")
-    app.page.select_option("[data-k=weekly]", "1")
+    for k, choices, old, new in [("daily", "012345", "3", "5"), ("weekly", "01", "0", "1")]:
+        app.click(f"[data-drop={k}]")
+        assert page.locator(".menu button").all_inner_texts() == list(choices) and page.locator(".menu [aria-pressed=true]").inner_text() == old
+        app.click(f"[data-miss='{new}']")
+        assert page.locator(".menu").count() == 0
     assert row() == ["5 Daily", "1 Weekly"] and "2026-12" not in app.stored()["habits"][0]["bonus"]
     app.commit()
     stored = app.stored()
     assert stored["plans"]["2026-12"]["misses"] == {"daily": 5, "weekly": 1} and stored["plans"]["2026-12"]["amount"] == 110
     goals = [{k: v for k, v in habit["bonus"]["2026-12"].items() if k != "amount"} for habit in stored["habits"]]
-    assert goals == [{}, {"days": 20}, {"days": 18}]  # the others have their own goal; 60% of November was 18 days
+    assert goals == [{}, {}, {}]  # the misses allowed are the same for every item
     app.click("[data-mo='1']")
     assert row() == ["5 Daily", "1 Weekly"]  # the next month starts from this one
     app.view("day")
     app.click("[data-h=h1]")
     assert "20 of 26" in app.page.locator("#sheet").inner_text()
     app.click("[data-edit=h1]", ".opts summary")
-    assert app.page.input_value("[name=full]") == ""
-    app.page.fill("[name=full]", "12")
-    app.click("[type=submit]")
-    assert app.stored()["habits"][0]["bonus"]["2026-12"]["days"] == 12
-    app.click("[data-edit=h1]", ".opts summary")
-    app.page.fill("[name=full]", "")
-    app.click("[type=submit]")
-    assert "days" not in app.stored()["habits"][0]["bonus"]["2026-12"]
+    assert page.locator("[name=full]").count() == 0
 
 
 def test_a_weekly_miss_costs_nothing_when_allowed(new_app, server):
@@ -703,11 +699,6 @@ def test_a_weekly_miss_costs_nothing_when_allowed(new_app, server):
     assert earns("biweekly", 1, weeks[2:3]) == "$10.00" and earns("monthly", 1, weeks[:1]) == "$20.00"  # nothing less often gets a miss
 
 
-def test_a_goal_never_exceeds_the_month(new_app, server):
-    app = new_app(json.dumps(plan([f"2027-02-{n:02d}" for n in range(1, 29)], **bonus(31, days=31))), now="2027-03-05T12:00:00")
-    assert app.total() == "$31.00 past year"
-
-
 def test_activity_has_four_levels(new_app, server):
     state = plan([])
     base = state["habits"][0]
@@ -720,7 +711,7 @@ def test_activity_has_four_levels(new_app, server):
 
 
 def test_weights_split_the_total(new_app, server):
-    state = plan([], **bonus(50, days=20))
+    state = plan([], **bonus(50))
     base = {**state["habits"][0], "bonus": {}}
     state["habits"] += [{**base, "id": "h2"}, {**base, "id": "h3"}, {**base, "id": "late", "spans": [{"from": "2026-12-28"}]}, {**base, "id": "x1", "spans": [], **bonus(70, pct=90)}]
     app = new_app(json.dumps(state), now="2026-12-21T12:00:00")
@@ -740,11 +731,10 @@ def test_weights_split_the_total(new_app, server):
     text = " ".join(page.locator("#sheet").inner_text().split())
     assert "Total for December $90.00" in text and "All parts in December 9 One part $10.00" in text
     assert "Pays up to $10.00 $20.00 $40.00 Boosted $15.00 $30.00 $60.00" in text
-    assert "4× up to $40.00 31 days, less 3 misses 28 days Each time ~$1.43" in text, text
+    assert "2× up to $20.00 31 days, less 3 misses 28 days Each time ~$0.71" in text, text
     app.click("[data-a=close]")
     app.commit()
     assert amounts() == {"h1": 20, "h2": 40, "h3": 10, "late": 20}
-    assert app.stored()["habits"][0]["bonus"]["2026-12"]["days"] == 20  # a habit's own goal stays
     assert app.earned()[-1] == "$0.00 of $90.00 Earned"
     app.view("day")
     app.click("#today [data-h=h2]", "[data-pause=h2]", "[data-a=close]")
@@ -967,27 +957,27 @@ def test_projects_pay(new_app, server):
 
 
 def test_unpaid_months_stay(new_app, server):
-    state = plan(["2026-10-05", "2026-11-05", "2026-12-05"], created="2026-10-01", bonus={"2026-10": {"amount": 20, "days": 20}})
+    state = plan(["2026-10-05", "2026-11-05", "2026-12-05"], created="2026-10-01", bonus={"2026-10": {"amount": 28}})
     app = new_app(json.dumps(state), now="2027-01-05T12:00:00")
     note = app.page.locator("[id^=note-pay-]")
     app.click(".bell")
-    assert "Pay Yourself for 3 Months" in note.inner_text() and "$3.00 earned" in note.inner_text()
+    assert "Pay Yourself for 3 Months" in note.inner_text() and "$3.04 earned" in note.inner_text()
     app.click("[id^=note-pay-] [data-a=payouts]", "[data-paid='2026-12']", "[data-a=yes]", "[data-paid='2026-11']", "[data-a=yes]", "[data-a=close]", ".bell")
     assert "Pay Yourself for October" in note.inner_text()  # an older month is not forgotten
 
 
 def test_punch_amounts(new_app, server):
     state = plan(december(20), **bonus(50, pct=90))
-    state["habits"].append({**state["habits"][0], "id": "w1", "name": "Movie", "cadence": "weekly", "bonus": {"2026-12": {"amount": 20, "days": 4}}})
+    state["habits"].append({**state["habits"][0], "id": "w1", "name": "Movie", "cadence": "weekly", "bonus": {"2026-12": {"amount": 20}}})
     app = new_app(json.dumps(state), now="2026-12-21T12:00:00")
     amount = app.page.locator("#today .amt")
     bar = lambda: " ".join(app.page.locator(".mt .mh").nth(1).inner_text().split())
     app.view("all")
-    assert amount.all_inner_texts() == ["$1.79", "$5.00"] and bar() == "$35.71 of $70.00 Earned in December"
+    assert amount.all_inner_texts() == ["$1.79", "$4.00"] and bar() == "$35.71 of $70.00 Earned in December"
     app.click("#today [data-tap=h1]", "#today [data-t=w1]")  # the amount punches too
-    assert amount.all_inner_texts() == ["$1.79", "$5.00"] and bar() == "$42.50 of $70.00 Earned in December"
+    assert amount.all_inner_texts() == ["$1.79", "$4.00"] and bar() == "$41.50 of $70.00 Earned in December"
     app.view("week")
-    assert bar() == "$5.00 of $20.00 Earned in December"
+    assert bar() == "$4.00 of $20.00 Earned in December"
     app.view("day")
     assert bar() == "$1.79 of $1.79 Earned"
     app.click("[data-tab=settings]", "[data-flip=finance]")
@@ -1112,12 +1102,34 @@ def test_plan_values_are_edited_in_place(new_app, server):
     assert len(right) == 3 and right[0] == right[2]  # the total, daily misses, weekly misses
 
 
-def test_dropdown_choices_are_readable(new_app, server):
-    app = new_app(json.dumps(plan([], **bonus(50, pct=90))), now="2026-12-23T12:00:00")
-    for theme in ["light", "dark"]:
-        app.click("[data-tab=settings]", f"[data-pick=theme][data-v={theme}]", "[data-tab=month]")
-        text, paper = app.page.evaluate("(() => { const s = getComputedStyle(document.querySelector('[name=misses] option')); return [s.color, s.backgroundColor].map(c => c.match(/[\\d.]+/g).map(Number)) })()")
-        assert len(paper) == 3 and abs(sum(text) - sum(paper)) > 450, (theme, text, paper)  # solid, and far apart
+def test_misses_menu(new_app, server):
+    app = new_app(json.dumps(plan(december(20), **bonus(50))), now="2026-12-23T12:00:00", width=360)
+    page = app.page
+    app.view("month")
+    places = lambda: page.evaluate("['.mt', '.misses', '.pick', '.cols', '#plist'].map(s => document.querySelector(s).getBoundingClientRect()).map(r => [r.x, r.y, r.width, r.height])")
+    outline = lambda: page.evaluate("getComputedStyle(document.activeElement).outlineStyle")
+    before = places()
+    for k in ["daily", "weekly"]:  # with one open, a tap on the other opens that one
+        app.click(f"[data-drop={k}]")
+        assert places() == before and page.locator(".menu").count() == 1 and outline() == "none"
+        text, menu = page.evaluate("(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('[aria-expanded=true] span')); return [r.getBoundingClientRect().left, document.querySelector('.menu').getBoundingClientRect().toJSON()] })()")
+        digit = page.evaluate("(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.menu button')); return r.getBoundingClientRect().left })()")
+        assert abs(text - digit) <= 1.5 and menu["right"] <= 360  # the choices sit under the number they change
+    page.mouse.wheel(0, 400)
+    assert page.evaluate("scrollY") == 0  # the page stays still behind it
+    page.locator("[data-wt=h1][data-v='4']").click(force=True)  # a tap elsewhere only closes it
+    assert page.locator(".menu").count() == 0 and "drafts" not in app.stored() and places() == before
+    app.click("[data-field=total]")
+    page.keyboard.press("Enter")
+    assert outline() == "none"
+    app.click("[data-drop=daily]")
+    page.keyboard.press("ArrowDown")
+    assert page.evaluate("document.activeElement.textContent") == "4" and outline() == "solid"  # the keyboard still shows where it is
+    page.keyboard.press("Enter")
+    assert app.stored()["drafts"]["2026-12"]["misses"] == {"daily": 4, "weekly": 0}
+    app.click("[data-drop=daily]")
+    page.keyboard.press("Escape")
+    assert page.locator(".menu").count() == 0
 
 
 def test_due_soon(new_app, server):
@@ -1233,7 +1245,7 @@ def test_monthly_bar_counts_each_week_once(new_app, server):
 
 
 def test_a_week_counts_toward_the_month_with_most_of_it(new_app, server):
-    app = new_app(json.dumps(plan([], cadence="weekly", **bonus(20, days=5))), now="2027-01-01T12:00:00")
+    app = new_app(json.dumps(plan([], cadence="weekly", **bonus(20))), now="2027-01-01T12:00:00")
     count = lambda: next(row for row in app.earned() if "Weekly" in row)
     assert count().startswith("0 of 4")
     app.view("week")

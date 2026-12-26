@@ -55,7 +55,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 - `finished`: the day a project was marked complete, or `""` once reopened. Without it, an old `pct` report of 100 means complete. No other use of `pct` in reports remains; keep the stored values.
 - `cadence`: `daily` (the default), `weekly`, `biweekly`, or `monthly`. Weeks start on Sunday. Only the first check-off in a period counts toward a bonus.
 - `spans`: when the habit was active, as `{ from, to? }`. Without it, active since `created`. An empty list means never active. An item with nothing running or planned is an idea (`isIdea()`).
-- `bonus`: `{ "YYYY-MM": { amount, days? } }`. `amount` is the most a month can pay. It is reached once the item is done as often as the month allows, less its allowed misses. `days` is an item's own goal, in times a month, and replaces the misses. `migrate()` turns the older `pct` into this.
+- `bonus`: `{ "YYYY-MM": { amount } }`. `amount` is the most a month can pay. It is reached once the item is done as often as the month allows, less its allowed misses. `migrate()` drops the older `pct` and `days`, which gave an item a goal of its own.
 - `log`: check-offs by day. For an OKR, an entry means it was worked on that day, not finished.
 - `follows`: the habit to finish before this one starts. Finishing it offers to activate this one.
 - `value`: older field, dollars per day. The form shows it only for habits that already have one.
