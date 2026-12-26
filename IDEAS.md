@@ -14,7 +14,8 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 - **Suggest an update.** Let someone using the app send a suggestion to its creator by email. The app has no server, so this needs either a mail link, which puts an address in a public page, or an outside form service that keeps the address private.
 - **Accounts and sync.** These three depend on each other, and together they end the rule that data stays on the device. A backup file is the only way to move data today.
   - Google sign-in (OAuth), so each person sees only their own data.
-  - AWS DynamoDB to store it. The app cannot hold database keys safely in public code, so this needs a small service between the two.
+  - Storage, for a small group of more than 20 people. The choice is open: DynamoDB was a starting suggestion, and Cloudflare Workers with its D1 database is the current recommendation. The app cannot hold database keys safely in public code, so either one needs a small service in between. Revisit the design if the group grows well past that.
+  - A privacy note, and a way for people to delete their account and data, since this would hold other people's habits.
   - Reminders on the phone while the app is closed, such as an unpaid month. A web app can only send these through a server. For now, the bell shows them when the app is opened.
   - An API for updates, so other tools can read the plan or check items off. Undecided: which tools, and whether they can change data or only read it.
 
