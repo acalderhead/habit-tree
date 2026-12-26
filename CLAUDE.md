@@ -146,7 +146,7 @@ Settings:
 
 - The sections, in order: You, Plan, Appearance, Notifications, Help, and Your Data. Each looks like a group in Punch Card, a tree with lines to its rows and the same row heights. Appearance is a toggle, with no lines. Erase All Data is always last. Add no row for something that does not work yet.
 - On or off is a square checkbox, black when on. Round holes are only for punching.
-- Text that can be typed shows plain, with a pencil. Tapping it opens the field, and the pencil turns into a check.
+- Text that can be typed sits in a locked field that looks plain, with a pencil. Tapping it puts a cursor at the end of the text, with no box and no movement, and the pencil turns into a check. A test compares the pixels.
 - The theme is saved in `habitTree.theme`, never in a backup. Without one, the app follows the device. Match Device is the default, and comes last.
 - Each kind of notification has its own row with a checkbox, never a sheet of them. `habitTree.muted` lists the ones that are off. Celebrations off (`habitTree.cheers`) stops the goal popover, not the shine.
 - How It Works is a short guide. Keep it true when a screen changes. About shows the version, what is new, where data is kept, and the font and icon credits.

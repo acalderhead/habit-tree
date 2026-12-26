@@ -1,6 +1,6 @@
 /* Habit Investor: all data lives in this browser's localStorage under one key. */
 (() => {
-const KEY = "habitTree.v1", VERSION = 23; /* the same number as in sw.js */
+const KEY = "habitTree.v1", VERSION = 24; /* the same number as in sw.js */
 const $ = s => document.querySelector(s);
 const app = $("#app"), sheet = $("#sheet"), scrim = $("#scrim"), dialog = $("#ask");
 const framed = self !== top; /* a claude.ai preview blocks browser dialogs, and saves files its own way */
@@ -601,12 +601,11 @@ const progressTab = () => {
 const flip = (name, label, on, note = "") => `<button type="button" class="r two${note ? " W" : ""}" role="checkbox" aria-checked="${on}" data-flip="${name}"><span class="nm">${label}${note ? `<small>${note}</small>` : ""}</span>${bx(on)}</button>`;
 /* a section looks like a group in Punch Card, with lines down to its rows */
 const section = (name, rows, note = "") => `<div class="tree"><div class="g"><h2>${name}</h2><span class="m">${note}</span></div>${Array.isArray(rows) ? `<div class="kids">${rows.filter(Boolean).join("")}</div>` : rows}</div>`;
-/* text is shown plain with a pencil. Tapping it opens the field, and a check, Enter, or any other tap closes it. */
+/* Text sits in a locked field with a pencil, so unlocking it moves nothing. A check, Enter, or any other tap locks it again. */
 let naming = false;
 const settingsTab = () => {
   const old = undoable();
-  return section("You", [naming ? `<div class="r two"><span>Preferred Name</span><span class="ed"><input name="me" maxlength="${NAME_MAX}" value="${esc(S.me || "")}" aria-label="Preferred Name" autocomplete="off" enterkeyhint="done"><button type="button" data-a="named" aria-label="Done">${CHECK}</button></span></div>`
-    : `<button type="button" class="r two" data-a="rename"><span>Preferred Name</span><span class="ed">${esc(S.me || "")}${PENCIL}</span></button>`])
+  return section("You", [`<div class="r two"><span>Preferred Name</span><span class="ed"><input name="me" maxlength="${NAME_MAX}" value="${esc(S.me || "")}" aria-label="Preferred Name" autocomplete="off" enterkeyhint="done" ${naming ? "" : `readonly tabindex="-1"`}><button type="button" data-a="${naming ? "named" : "rename"}" aria-label="${naming ? "Done" : "Edit Preferred Name"}">${naming ? CHECK : PENCIL}</button></span></div>`])
     + section("Plan", [flip("finance", "Finance Mode", finance(), "Off hides every dollar amount. Nothing is deleted.")])
     + section("Appearance", pick("theme", "Appearance", [["light", "Light"], ["dark", "Dark"], ["auto", "Match Device"]], pref("theme") || "auto"))
     + section("Notifications", [...reminders().map(([id, label]) => flip(id, label, reminds(id))), flip("cheer", "Celebrations", cheers(), "A short message when you reach a goal.")])
@@ -1071,7 +1070,7 @@ document.addEventListener("click", e => {
     case "addplan": planMonth = thisMonth(); stage(planMonth, d.id); planView = "month"; goTab("month"); return toast("Added to the draft. Commit to keep it.");
     case "months": return monthsSheet(+planMonth.slice(0, 4));
     case "how": planMonth = planMonth || thisMonth(); return howSheet();
-    case "rename": naming = true; render(); return $("[name=me]").select();
+    case "rename": naming = true; render(); { const x = $("[name=me]"); x.focus(); return x.setSelectionRange(x.value.length, x.value.length); }
     case "named": return;
     case "guide": return guideSheet();
     case "about": return aboutSheet();

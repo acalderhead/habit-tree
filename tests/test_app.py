@@ -1460,20 +1460,20 @@ def test_service_worker(new_app, server):
 def test_preferred_name(new_app, server):
     app = new_app(json.dumps(sample_state()))
     app.click("[data-tab=settings]")
-    assert app.page.locator("[name=me]").count() == 0  # a pencil opens the field
+    assert not app.page.locator("[name=me]").is_editable()  # a pencil opens the field
     app.click("[data-a=rename]")
     app.page.fill("[name=me]", " <b>Sam</b> ")
     assert app.stored()["me"] == "<b>Sam</b>"
     app.click("[data-tab=today]", "[data-t=h1]", "[data-t=h2]")
     assert app.page.locator("#ask p").first.inner_text() == "Nice work, <b>Sam</b>."
     app.click("[data-tab=settings]")
-    assert app.page.locator("[data-a=rename] .ed").inner_text() == "<b>Sam</b>"
+    assert app.page.input_value("[name=me]") == "<b>Sam</b>"
     app.click("[data-a=rename]", "[data-a=named]")
-    assert app.page.locator("[name=me]").count() == 0
+    assert not app.page.locator("[name=me]").is_editable()
     app.click("[data-a=rename]")
     app.page.fill("[name=me]", " ")
     app.page.press("[name=me]", "Enter")
-    assert app.page.locator("[name=me]").count() == 0
+    assert not app.page.locator("[name=me]").is_editable()
     assert "me" not in app.stored()
 
 
@@ -1618,6 +1618,25 @@ def test_preview_saves_files(new_app, server):
     frame.locator("[data-a=csv]").click()
     page.wait_for_function("top.saved[0].endsWith('.csv')")
     assert page.evaluate("top.saved[1]").startswith("\ufeffDate,Group,Item")
+
+
+def test_editing_text_moves_nothing(new_app, server):
+    for width in [360, 430]:
+        app = new_app(json.dumps({**sample_state(), "me": "Samantha Quigley"}), width=width)
+        page = app.page
+        app.click("[data-tab=settings]")
+        page.add_style_tag(content="*{caret-color:transparent!important}")
+        page.evaluate("document.fonts.ready")
+        page.mouse.move(0, 0)
+        row = page.locator(".r:has([name=me])").bounding_box()
+        clip = {**row, "width": row["width"] - 20}  # all but the icon, which changes
+        before = page.screenshot(clip=clip)
+        page.mouse.click(row["x"] + 60, row["y"] + 22)  # anywhere in the row
+        page.mouse.move(0, 0)
+        assert page.evaluate("document.activeElement.name") == "me"
+        assert page.screenshot(clip=clip) == before
+        page.keyboard.type("!")
+        assert app.stored()["me"] == "Samantha Quigley!"
 
 
 def main():

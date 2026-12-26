@@ -159,7 +159,10 @@ h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .settings .bx{justify-self:end;border-radius:4px}.settings [aria-checked=true] .bx{background:var(--ink);color:var(--paper)}
 .ed{display:flex;align-items:center;justify-content:flex-end;gap:var(--s2);min-height:44px}
 .ed svg{flex:none;width:18px;height:18px}.ed button{display:grid;place-items:center end;width:18px;height:44px}
-.ed input{width:176px;height:36px;padding:0 var(--s2);border:1px solid var(--mute);text-align:right}
+/* typed in place: no box, and the text stays where it was */
+.ed input{width:176px;height:44px;text-align:right;outline:0;caret-color:var(--blue)}
+.ed input:read-only{pointer-events:none}
+.ed [data-a=rename]::after{content:"";position:absolute;inset:0} /* the whole row opens it */
 .how .lnk{margin-top:var(--s2)}.how a{color:var(--mute);text-decoration:underline;text-underline-offset:3px}
 .how>p+p{margin-top:var(--s2)}
 .mt .lk{min-height:28px}
