@@ -1,6 +1,6 @@
 /* Habit Investor: all data lives in this browser's localStorage under one key. */
 (() => {
-const KEY = "habitTree.v1", VERSION = 25; /* the same number as in sw.js */
+const KEY = "habitTree.v1", VERSION = 26; /* the same number as in sw.js */
 const $ = s => document.querySelector(s);
 const app = $("#app"), sheet = $("#sheet"), scrim = $("#scrim"), dialog = $("#ask");
 const framed = self !== top; /* a claude.ai preview blocks browser dialogs, and saves files its own way */
@@ -77,9 +77,9 @@ const load = () => {
 };
 /* a small in-page dialog; with no action it only informs */
 let onYes = null;
-const ask = (text, label, yes) => {
+const ask = (text, label, yes, danger) => {
   onYes = yes; dialog.className = "";
-  dialog.innerHTML = `<p>${esc(text)}</p><div class="btns">${yes ? `<button class="btn" type="button" data-a="no">Cancel</button>` : ""}<button class="btn p" type="button" data-a="yes">${esc(label || "OK")}</button></div>`;
+  dialog.innerHTML = `<p>${esc(text)}</p><div class="btns">${yes ? `<button class="btn" type="button" data-a="no">Cancel</button>` : ""}<button class="btn p${danger ? " bad" : ""}" type="button" data-a="yes">${esc(label || "OK")}</button></div>`;
   if (!dialog.open) dialog.showModal();
 };
 /* how this device shows the app. Kept apart from the habits, so a backup never carries it. index.html applies the theme before the first paint. */
@@ -380,7 +380,7 @@ const pick = (name, label, options, value) => `<div class="pick" role="group" ar
 const icon = d => `<svg viewBox="0 0 20 20"><path d="${d}"/></svg>`;
 const LEFT = icon("M12 4l-6 6 6 6"), RIGHT = icon("M8 4l6 6-6 6"), UP = icon("M5 12l5-5 5 5"), DOWN = icon("M6 8l4 4 4-4");
 const PENCIL = icon("M4 16l.8-3.6L13.4 3.8l2.8 2.8L7.6 15.2zM11.5 5.7l2.8 2.8"), CHECK = icon("M4 11l4 4.5L16 5"), LOCK = icon("M5 9h10v7.5H5zM7 9V6.5a3 3 0 0 1 6 0V9");
-const TO_NOW = icon("M5 4l6 6-6 6M11 4l6 6-6 6"), HOW = icon("M17.5 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0M7.9 8.2a2.1 2.1 0 1 1 4.2 0c0 1.5-2.1 1.7-2.1 3.2M10 14v.1");
+const X = icon("M5 5l10 10M15 5L5 15"), TO_NOW = icon("M5 4l6 6-6 6M11 4l6 6-6 6"), HOW = icon("M17.5 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0M7.9 8.2a2.1 2.1 0 1 1 4.2 0c0 1.5-2.1 1.7-2.1 3.2M10 14v.1");
 /* a hole to punch, and the small marks for days gone by */
 const bx = on => `<span class="bx">${on ? '<svg viewBox="0 0 16 16"><path d="M3 9l3.5 4L13 3"/></svg>' : ""}</span>`;
 const mark = (on, miss = 0) => `<span class="h${on ? "" : ` c${miss}`}"><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="${on ? 5.6 : 4.7}"${on ? ' fill="currentColor" stroke="none"' : ""}/></svg></span>`;
@@ -599,6 +599,8 @@ const progressTab = () => {
 };
 /* a setting that is on or off */
 const flip = (name, label, on, note = "") => `<button type="button" class="r two${note ? " W" : ""}" role="checkbox" aria-checked="${on}" data-flip="${name}"><span class="nm">${label}${note ? `<small>${note}</small>` : ""}</span>${bx(on)}</button>`;
+/* a row with its actions at the right */
+const acts = (name, list) => `<div class="r two"><span>${name}</span><span class="acts">${list.filter(Boolean).map(([a, label]) => `<button class="lk" type="button" data-a="${a}" aria-label="${label} ${name}">${label}</button>`).join("")}</span></div>`;
 /* a section looks like a group in Punch Card, with lines down to its rows */
 const section = (name, rows, note = "") => `<div class="tree"><div class="g"><h2>${name}</h2><span class="m">${note}</span></div>${Array.isArray(rows) ? `<div class="kids">${rows.filter(Boolean).join("")}</div>` : rows}</div>`;
 /* Text sits in a locked field with a pencil, so unlocking it moves nothing. A check, Enter, or any other tap locks it again. */
@@ -611,8 +613,8 @@ const settingsTab = () => {
     + section("Notifications", [...reminders().map(([id, label]) => flip(id, label, reminds(id))), flip("cheer", "Celebrations", cheers(), "Completing a day or month shows a message.")])
     + section("Help", [row("How It Works", "guide"), row("About", "about", `Version ${VERSION}`)])
     + section("Your Data", [
-      canShare() && row("Share Backup", "share"), row("Export Backup", "export"), row("Import Backup", "import"),
-      old && row("Undo Last Import", "undo", `Until ${short(add(old.on, UNDO_DAYS))}`), row("Export to Spreadsheet", "csv"),
+      `<div class="branch">${acts("Backup", [canShare() && ["share", "Share"], ["export", "Export"], ["import", "Import"]])}${old ? `<div class="kids">${row("Undo Last Import", "undo", `Until ${short(add(old.on, UNDO_DAYS))}`)}</div>` : ""}</div>`,
+      acts("Spreadsheet", [["csv", "Export"]]),
       localStorage.getItem(BAD) && `<button class="lnk W" type="button" data-a="getbad"><span class="nm">Download Unreadable Data<small>Some saved data could not be read. It was set aside.</small></span></button>`,
       `<button class="lnk red" type="button" data-a="${S.sample ? "clearsample" : "reset"}">${S.sample ? "Clear Sample Data" : "Erase All Data"}</button>`
     ], pref("backed") ? `Last backup ${short(pref("backed"))}` : "No backup yet")
@@ -623,41 +625,43 @@ const reminders = () => [["plan", "Plan a Month"], finance() && ["pay", "Pay You
 const muted = () => (pref("muted") || "").split(" ").filter(Boolean);
 const reminds = id => !muted().includes(id);
 const cheers = () => pref("cheers") !== "off";
-const guideSheet = () => {
-  open = { type: "guide" }; const part = (name, text) => `<h3>${name}</h3><p>${text}</p>`;
-  show(`<div class="shd"><h2>How It Works</h2>${X_BTN}</div><div class="how">
+/* pages opened from Settings. They have no icon below, and close back to where Settings was. */
+const guidePage = () => {
+  const part = (name, text) => `<h3>${name}</h3><p>${text}</p>`;
+  return `<div class="how">
   ${part("Punch a Hole", "Tap a hole when you finish something. Tap it again to undo.")}
   ${part("Daily, Weekly, and Projects", "A daily habit is due every day. A weekly one counts once, on any day of the week. A project is done one task at a time. An orange underline means something is due soon.")}
   ${part("Marks", "Small marks show the days or weeks before. Filled is done, and empty is a miss. The color turns orange after one miss and red after two in a row.")}
   ${part("Fix an Earlier Day", "Go back to the day and tap the pencil. Tap the check when you're finished.")}
   ${part("Plan a Month", "In Monthly Plan, choose what to work on, then commit. Nothing changes until you do. Ideas holds what you want to start later.")}
   ${finance() ? `${part("Weights and Boosts", "Set a total for the month, then give each item a weight of 1×, 2×, or 4×. More weight pays more. Up to two items a month can have a boost, which adds half again.")}${row("How Money Is Split", "how")}
-  ${part("Pay Yourself", "Once a month's last week is over, mark the month as paid in Payouts. That locks it for good.")}` : ""}</div>`);
+  ${part("Pay Yourself", "Once a month's last week is over, mark the month as paid in Payouts. That locks it for good.")}` : ""}</div>`;
 };
-const aboutSheet = () => {
-  open = { type: "about" };
-  show(`<div class="shd"><h2>About</h2>${X_BTN}</div><div class="how"><p>Habit Investor, version ${VERSION}</p>
+const aboutPage = () => `<div class="how"><p>Habit Investor, version ${VERSION}</p>
   <h3>Your Data</h3><p>Everything you enter stays in this browser, on this device. Nothing is sent anywhere. Clearing the browser's data erases it, so keep a backup.</p>
   <h3>What's New</h3>${NEWS.filter(x => !x.if || x.if()).map(x => `<p><b>${x.title.replace("New: ", "")}.</b> ${x.text}</p>`).join("")}
-  <h3>Credits</h3><p>The font is Archivo Narrow, under the <a href="archivo-narrow-license.txt" target="_blank" rel="noopener">SIL Open Font License</a>. The tab icons are from <a href="https://github.com/tabler/tabler-icons" target="_blank" rel="noopener">Tabler Icons</a>, under the MIT License.</p></div>`);
-};
+  <h3>Credits</h3><p>The font is Archivo Narrow, under the <a href="archivo-narrow-license.txt" target="_blank" rel="noopener">SIL Open Font License</a>. The tab icons are from <a href="https://github.com/tabler/tabler-icons" target="_blank" rel="noopener">Tabler Icons</a>, under the MIT License.</p></div>`;
 
-const TABS = { today: punchTab, month: planningTab, progress: progressTab, settings: settingsTab };
+const TABS = { today: punchTab, month: planningTab, progress: progressTab, settings: settingsTab, guide: guidePage, about: aboutPage };
+const PAGES = { guide: "How It Works", about: "About" };
 /* the first button at the top right belongs to the screen: ? in Monthly Plan, and the pencil or lock on a past day */
 const paintTool = () => {
-  const b = $("#tool"), m = day.slice(0, 7), [a, label, svg] = tab === "month" && finance() ? ["how", "How money is split", HOW] : tab !== "today" || day === today() ? [] : paidOn(m) ? ["paidday", `${monthName(m)} is paid and locked`, LOCK] : editable() ? ["lock", "Done editing", CHECK] : ["unlock", "Edit this day", PENCIL];
+  const b = $("#tool"), m = day.slice(0, 7), [a, label, svg] = PAGES[tab] ? ["back", "Close", X] : tab === "month" && finance() ? ["how", "How money is split", HOW] : tab !== "today" || day === today() ? [] : paidOn(m) ? ["paidday", `${monthName(m)} is paid and locked`, LOCK] : editable() ? ["lock", "Done editing", CHECK] : ["unlock", "Edit this day", PENCIL];
   $("#manage").hidden = tab !== "month";
   b.hidden = !a; if (a) { b.dataset.a = a; b.setAttribute("aria-label", label); b.title = label; b.innerHTML = svg; b.classList.toggle("on", a === "lock"); }
 };
 const render = () => {
   paintBell(); paintTool();
-  document.querySelectorAll("[data-tab]").forEach(b => { if (b.dataset.tab === tab) { b.setAttribute("aria-current", "page"); $("h1").textContent = b.title; } else b.removeAttribute("aria-current"); });
+  document.querySelectorAll("[data-tab]").forEach(b => { if (b.dataset.tab === (PAGES[tab] ? "settings" : tab)) { b.setAttribute("aria-current", "page"); $("h1").textContent = PAGES[tab] || b.title; } else b.removeAttribute("aria-current"); });
   /* the page is drawn anew, so put the charts and the focus back where they were */
   const grid = $(".col .hms"), at = grid ? grid.scrollLeft : 0, was = document.activeElement, same = was && app.contains(was) && was.matches("button") ? [...was.attributes].filter(x => x.name.startsWith("data-")).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join("") : "";
   app.innerHTML = `<div class="col ${tab}">${TABS[tab]()}</div>`; paintFoot();
   if (at && $(".col .hms")) $(".col .hms").scrollLeft = at;
   const back = same && app.querySelector(`button${same}`); if (back) back.focus({ preventScroll: true });
 };
+let settingsAt = 0;
+const openPage = t => { settingsAt = window.scrollY; goTab(t); };
+const closePage = () => { goTab("settings"); window.scrollTo(0, settingsAt); };
 const goTab = t => { tab = t; close(); render(); window.scrollTo(0, 0); };
 
 /* ---------- panels, in a sheet ---------- */
@@ -870,7 +874,7 @@ const notices = () => {
   NEWS.filter(x => !x.if || x.if()).forEach(x => list.push({ ...x, no: `data-got="${x.id}">Got It`, yes: `data-got="${x.id}" data-a="${x.act}">${x.label}` }));
   return list.filter(x => !(off[x.id] > t) && reminds((/^(plan|pay|backup)/.exec(x.id) || ["news"])[0]));
 };
-const paintBell = () => { const n = notices().length, b = $(".bell"); b.hidden = !n; b.setAttribute("aria-label", `Notifications: ${n}`); };
+const paintBell = () => { const n = notices().length, b = $(".bell"); b.hidden = !n || !!PAGES[tab]; b.setAttribute("aria-label", `Notifications: ${n}`); };
 const noticeSheet = keep => {
   const list = notices(); if (!list.length) return close(); open = { type: "notices" };
   show(`<div class="shd"><h2>Notifications</h2>${X_BTN}</div>${list.map(x => `<div class="note" id="note-${x.id}"><h3>${x.title}</h3><p class="tip">${x.text}</p><div class="btns"><button class="btn" type="button" ${x.no || `data-later="${x.id}">Not Now`}</button><button class="btn p" type="button" ${x.yes}</button></div></div>`).join("")}`, keep);
@@ -883,7 +887,7 @@ const backup = () => JSON.stringify(S, null, 1);
 /* shared as .txt because some phones refuse to share .json */
 const shareFile = () => new File([backup()], `habits-${today()}.txt`, { type: "text/plain" });
 const canShare = () => { try { return !framed && navigator.canShare({ files: [shareFile()] }); } catch (e) { return false; } };
-const share = () => navigator.share({ files: [shareFile()], title: "Habit Backup" }).then(backedUp).catch(e => { if (e.name !== "AbortError") ask("This device could not share the backup. Use Export Backup instead."); });
+const share = () => navigator.share({ files: [shareFile()], title: "Habit Backup" }).then(backedUp).catch(e => { if (e.name !== "AbortError") ask("This device could not share the backup. Use Export instead."); });
 const download = (text, name, then = () => {}, what = "Backup", type = "application/json") => {
   const copy = () => navigator.clipboard.writeText(text).then(() => { then(); ask(`Files can't be saved here, so the ${what.toLowerCase()} was copied. Paste it into a text file to keep it.`); }, () => ask(`The ${what.toLowerCase()} could not be saved here.`));
   if (framed) return saver ? saver.save({ filename: name, data: text }).then(then, e => ["declined", "rate_limited"].includes(e.code) || copy()) : copy();
@@ -1072,8 +1076,9 @@ document.addEventListener("click", e => {
     case "how": planMonth = planMonth || thisMonth(); return howSheet();
     case "rename": naming = true; render(); { const x = $("[name=me]"); x.focus(); return x.setSelectionRange(x.value.length, x.value.length); }
     case "named": return;
-    case "guide": return guideSheet();
-    case "about": return aboutSheet();
+    case "guide": return openPage("guide");
+    case "about": return openPage("about");
+    case "back": return closePage();
     case "csv": return exportCsv();
     case "undo": return ask(`Put back your data from before the ${short(undoable().on)} import? Anything you added or punched since then will be removed.`, "Undo Import", undoImport);
     case "paidday": return saysPaid(day.slice(0, 7));
@@ -1100,10 +1105,20 @@ document.addEventListener("click", e => {
     case "getbad": return download(localStorage.getItem(BAD), `habits-unreadable-${today()}.json`);
     case "import": return $("#imp").click();
     case "starter": return ask("Replace the sample data? This also removes any habits you added and all check-offs.", "Replace", () => replaceAll(starter));
-    case "clearsample": return ask("Remove the sample data? This also removes any habits you added and all check-offs.", "Clear", erase);
-    case "reset": return ask("Erase every habit and all history on this device? Export a backup first if you want one.", "Erase", erase);
+    case "clearsample": return ask("Remove the sample data? This also removes any habits you added and all check-offs.", "Clear", erase, true);
+    case "reset": return ask("Erase every habit and all history on this device? Export a backup first if you want one.", "Erase", () => {
+      ask("This can't be undone. Erase everything?", "Erase Everything", erase, true);
+      const b = dialog.querySelector(".bad"); b.disabled = true; setTimeout(() => { b.disabled = false; }, 700); /* so a double tap on Erase cannot answer this too */
+    }, true);
   }
 });
+/* The page behind a sheet or dialog stays still. Hiding its scroll bar would shift the page, so scrolling is stopped instead. */
+const holdPage = e => {
+  if ((sheet.hidden && !dialog.open) || e.ctrlKey || (e.touches && e.touches.length > 1)) return; /* two fingers zoom */
+  const inside = !dialog.open && sheet.contains(e.target);
+  if (!inside || (sheet.scrollHeight <= sheet.clientHeight && !e.target.closest(".hms,textarea"))) e.preventDefault();
+};
+["wheel", "touchmove"].forEach(x => document.addEventListener(x, holdPage, { passive: false }));
 /* a mouse cannot swipe and there is no scroll bar, so in the sheet its wheel moves the charts sideways */
 sheet.addEventListener("wheel", e => { const x = e.target.closest(".hms"); if (x && x.scrollWidth > x.clientWidth && !e.deltaX) { x.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 document.addEventListener("pointerover", e => { if (e.pointerType !== "mouse") return; const b = e.target.closest("[data-week]"); if (b || $("[data-week].at")) readWeek(b); });
@@ -1178,7 +1193,7 @@ document.addEventListener("submit", e => {
 });
 document.addEventListener("keydown", e => {
   if (naming && e.target.name === "me" && ["Enter", "Escape"].includes(e.key)) { e.preventDefault(); naming = false; render(); return $("[data-a=rename]").focus(); }
-  if (e.key !== "Escape" || dialog.open) return; if (!sheet.hidden) close(); });
+  if (e.key !== "Escape" || dialog.open) return; if (!sheet.hidden) close(); else if (PAGES[tab]) closePage(); });
 /* move to the new day at midnight, or on return to the app. A note being typed keeps its day open. */
 const newDay = () => {
   const t = today(); if (t === lastToday) return;

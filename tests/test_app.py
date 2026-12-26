@@ -222,7 +222,7 @@ def test_share_backup(new_app, server):
     assert app.page.locator("#ask").is_hidden()
     app.page.evaluate("window.fail = 'NotAllowedError'")
     app.click("[data-a=share]")
-    assert "Export Backup" in app.page.locator("#ask p").inner_text()
+    assert "Use Export instead" in app.page.locator("#ask p").inner_text()
     target = new_app()
     target.import_file(text.encode())
     target.click("[data-a=yes]")
@@ -1504,17 +1504,42 @@ def test_reminders_can_be_turned_off(new_app, server):
     assert app.page.locator(".bell").is_visible()
 
 
-def test_help_sheets(new_app, server):
+def test_help_pages(new_app, server):
     app = new_app(json.dumps(sample_state()))
-    app.click("[data-tab=settings]", "[data-a=guide]")
-    assert "Weights and Boosts" in app.page.locator("#sheet").inner_text()
-    app.click("#sheet [data-a=how]")
-    assert "How Money Is Split" in app.page.locator("#sheet").inner_text()
-    app.click("[data-a=close]", "[data-flip=finance]", "[data-a=guide]")
-    assert "$" not in app.page.locator("#sheet").inner_text() and app.page.locator("#sheet [data-a=how]").count() == 0
-    app.click("[data-a=close]", "[data-a=about]")
-    text = app.page.locator("#sheet").inner_text()
-    assert "version" in text and "Archivo Narrow" in text and "Tabler Icons" in text
+    page, title = app.page, lambda: app.page.locator("h1").inner_text()
+    app.click("[data-tab=settings]")
+    page.evaluate("scrollTo(0, 1e5)")
+    at = page.evaluate("scrollY")
+    page.locator("[data-a=guide]").evaluate("x => x.click()")
+    assert title() == "How It Works" and page.evaluate("scrollY") == 0 and page.locator("#sheet").is_hidden()
+    assert page.locator("[data-tab=settings][aria-current]").count() == 1 and page.locator(".bell").is_hidden()
+    assert "Weights and Boosts" in page.locator("#app").inner_text()
+    page.evaluate("scrollTo(0, 1e5)")
+    assert page.evaluate("scrollY") > 0  # it scrolls like any tab
+    app.click("#app [data-a=how]")
+    assert "How Money Is Split" in page.locator("#sheet").inner_text()
+    here = page.evaluate("scrollY")
+    page.mouse.move(180, page.viewport_size["height"] - 5)
+    page.mouse.wheel(0, -400)
+    page.wait_for_timeout(100)
+    assert page.evaluate("scrollY") == here  # the page behind a sheet stays still
+    page.mouse.move(180, 200)
+    page.mouse.wheel(0, 100)
+    page.wait_for_timeout(200)
+    assert page.evaluate("document.querySelector('#sheet').scrollTop") > 0 and page.evaluate("scrollY") == here
+    app.click("[data-a=close]")
+    page.mouse.wheel(0, -50)
+    page.wait_for_timeout(200)
+    assert page.evaluate("scrollY") < here  # and moves again once it closes
+    app.click("[data-a=back]")
+    assert title() == "Settings" and page.evaluate("scrollY") == at
+    app.click("[data-flip=finance]", "[data-a=guide]")
+    assert "$" not in page.locator("#app").inner_text() and page.locator("#app [data-a=how]").count() == 0
+    app.click("[data-tab=settings]", "[data-a=about]")
+    text = page.locator("#app").inner_text()
+    assert title() == "About" and "version" in text and "Archivo Narrow" in text and "Tabler Icons" in text
+    page.keyboard.press("Escape")
+    assert title() == "Settings"
 
 
 def test_undo_import(new_app, server):
@@ -1547,6 +1572,8 @@ def test_erase_removes_the_import_copy(new_app, server):
     app = new_app(json.dumps(sample_state()))
     app.import_file(json.dumps({**sample_state(), "log": {}}).encode())
     app.click("[data-a=yes]", "[data-tab=settings]", "[data-a=reset]", "[data-a=yes]")
+    assert len(app.stored()["habits"]) == 2 and "can't be undone" in app.page.locator("#ask p").inner_text()  # asks twice
+    app.click("[data-a=yes]")
     assert app.stored()["habits"] == [] and app.page.evaluate("localStorage.getItem('habitTree.undo')") is None
 
 
@@ -1604,7 +1631,7 @@ def test_preview_saves_files(new_app, server):
     page.evaluate("document.body.innerHTML = '<iframe id=fr src=./ style=\"width:375px;height:800px\"></iframe>'")
     frame = page.frame_locator("#fr")
     frame.locator("[data-tab=settings]").click()
-    assert frame.locator("[data-a=export]").inner_text().strip() == "Export Backup"
+    assert frame.locator("[data-a=export]").inner_text().strip() == "Export"
     page.evaluate("top.fail = 'declined'")
     frame.locator("[data-a=export]").click()
     page.wait_for_timeout(100)

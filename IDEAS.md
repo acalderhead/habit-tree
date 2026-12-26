@@ -14,6 +14,7 @@ The new look is in the app on the `design-updates` branch, not on the live site.
 - **Changing the current month.** Decide which edits are allowed and what they do to the commitment, including whether items can join or leave during the month.
 - **Editing the plan.** Show how more cleanly.
 - **Committing again.** Decide how to show it, if at all.
+- **How It Works and About.** Both are drafts. Review them once they are better written.
 - **Anything else.** Look over Monthly Plan once more for what this list misses.
 
 ## Open

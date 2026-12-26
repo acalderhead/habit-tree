@@ -99,7 +99,7 @@ General:
 - Everyday words only: Habit and Project, never KPI or OKR, on screen. The stored `kind` stays `"okr"`.
 - The manage icon, only in Monthly Plan, opens Manage: New Item, New Group, and every item and group to edit, reorder, or archive. There is no + anywhere. An empty list offers to add an item. New Item is one form: name, group, how often (Project is one of the choices), and Put It In: this month, the next, or Ideas. It starts from where you are. The rest is under More Options.
 - The app is a phone app at every screen size: one centered column, 430 px at most (`--page`), with sheets and tabs the same width. Add no layout for wide screens.
-- Sheets come down from the top, because the phone keyboard covers the bottom. They shrink to fit above it.
+- Sheets come down from the top, because the phone keyboard covers the bottom. They shrink to fit above it. The page behind them does not scroll.
 - Text links are muted and plain. Underline only links inside a sentence or message.
 - Labels left, values right. Stack fields that hold more than one value.
 - Show every dollar amount to the cent.
@@ -149,8 +149,8 @@ Settings:
 - Text that can be typed sits in a locked field that looks plain, with a pencil. Tapping it puts a cursor at the end of the text, with no box and no movement, and the pencil turns into a check. A test compares the pixels.
 - The theme is saved in `habitTree.theme`, never in a backup. Without one, the app follows the device. Match Device is the default, and comes last.
 - Each kind of notification has its own row with a checkbox, never a sheet of them. `habitTree.muted` lists the ones that are off. Celebrations off (`habitTree.cheers`) stops the goal popover, not the shine.
-- How It Works is a short guide. Keep it true when a screen changes. About shows the version, what is new, where data is kept, and the font and icon credits.
-- An import keeps what it replaced in `habitTree.undo` for 3 days, so it can be undone. Erasing removes that copy too. If there is no room for it, the app says so and asks again.
+- How It Works and About are pages (`PAGES`), not sheets: they scroll like a tab, have no icon below, keep Settings marked, and close with an X back to where Settings was. Both are drafts to be reviewed. Keep the guide true when a screen changes. About shows the version, what is new, where data is kept, and the font and icon credits.
+- An import keeps what it replaced in `habitTree.undo` for 3 days, so it can be undone. Undo sits under Backup as a sub-item. Erasing removes that copy too, and asks twice, with red buttons. If there is no room for it, the app says so and asks again.
 - Exports save a file. In the claude.ai preview they go through its `downloads` capability, which the artifact has to declare, and copy to the clipboard only if that is missing.
 - The spreadsheet is a CSV file with one row for each time a habit was due, misses included, and one for each finished task. Anything still open is left out. Its Earned column adds up to everything earned, and is left out with finance mode off. Text that starts like a formula gets an apostrophe in front.
 
