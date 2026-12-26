@@ -1,4 +1,6 @@
 """Browser checks for Habit Investor. Run from anywhere: python tests/test_app.py [part of a test name ...]"""
+import csv
+import io
 import json
 import re
 import sys
@@ -377,7 +379,7 @@ def test_finance_mode(new_app, server):
     before = app.stored()["habits"]
     assert len(app.earned()) == 3 and "$" in page.locator("#app").inner_text()
     app.view("today")
-    app.click("[data-tab=settings]", "[data-pick=finance][data-v=off]")
+    app.click("[data-tab=settings]", "[data-flip=finance]")
     page.reload()
     assert app.earned() == ["0 of 1 Done"]
     for name in ["progress", "month", "day", "week", "projects", "all"]:
@@ -392,7 +394,7 @@ def test_finance_mode(new_app, server):
     app.click("[data-a=close]")
     after = app.stored()["habits"]
     assert after[0]["bonus"] == before[0]["bonus"] and after[0]["value"] == before[0]["value"]
-    app.click("[data-tab=settings]", "[data-pick=finance][data-v=on]")
+    app.click("[data-tab=settings]", "[data-flip=finance]")
     assert app.total() == "$35.84 past year" and len(app.earned()) == 3
 
 
@@ -417,7 +419,7 @@ def test_first_plan(new_app, server):
 
     app = new_app(json.dumps(state), now="2026-12-21T12:00:00")
     app.view("month")
-    app.click("[data-pick=finance]")
+    app.click("[data-tab=settings]", "[data-flip=finance]")
     app.commit()  # without money, a plan is just the items
     assert app.stored()["finance"] is False and "amount" not in app.stored()["plans"]["2026-12"]
     app = new_app(json.dumps(plan([], spans=[])), now="2026-12-21T12:00:00")
@@ -537,7 +539,7 @@ def test_done_by_week(new_app, server):
     assert total.inner_text() == "$5.38 past year"
     app.click("[data-a=alltime]", "#sheet [data-v=done]")
     assert app.page.locator("#sheet .total").inner_text() == "3 done all time"
-    app.click("#sheet [data-v=earned]", "#sheet [data-a=close]", "[data-tab=settings]", "[data-pick=finance][data-v=off]")
+    app.click("#sheet [data-v=earned]", "#sheet [data-a=close]", "[data-tab=settings]", "[data-flip=finance]")
     app.view("progress")
     app.page.mouse.move(0, 0)
     app.page.wait_for_timeout(50)
@@ -548,8 +550,8 @@ def test_notifications(new_app, server):
     app = new_app(json.dumps(plan(december(20), **bonus(50, pct=90))), now="2026-12-21T12:00:00")
     ids = lambda: [x.get_attribute("id")[5:] for x in app.page.locator(".note").all()]
     app.click(".bell")
-    assert ids() == ["plan-2026-12", "backup", "punch", "weekday", "payouts"]
-    app.click("[id^=note-plan] [data-later]", "#note-backup [data-later]", "#note-punch .btn:not(.p)")
+    assert ids() == ["plan-2026-12", "backup", "settings", "punch", "weekday", "payouts"]
+    app.click("[id^=note-plan] [data-later]", "#note-backup [data-later]", "#note-settings .btn:not(.p)", "#note-punch .btn:not(.p)")
     assert ids() == ["weekday", "payouts"]
     app.click("#note-payouts [data-a=payouts]")  # opening it settles it too
     assert app.page.locator("#sheet h2").inner_text() == "Payouts"
@@ -645,7 +647,7 @@ def test_plan_name_from_an_older_version(new_app, server):
     app = new_app(json.dumps({**plan([]), "title": "My Plan"}), now="2026-12-21T12:00:00")
     app.click("[data-tab=settings]")
     assert app.page.locator("[name=plan]").count() == 0 and app.page.title() == "Habit Investor"
-    app.click("[data-pick=finance]")
+    app.click("[data-flip=finance]")
     assert app.stored()["title"] == "My Plan"  # kept in the data, and in backups
 
 
@@ -952,7 +954,7 @@ def test_punch_amounts(new_app, server):
     assert bar() == "$5.00 of $20.00 Earned in December"
     app.view("day")
     assert bar() == "$1.79 of $1.79 Earned"
-    app.click("[data-tab=settings]", "[data-pick=finance][data-v=off]")
+    app.click("[data-tab=settings]", "[data-flip=finance]")
     app.view("all")
     assert amount.count() == 0
 
@@ -1385,6 +1387,7 @@ def test_version_numbers_match(new_app, server):
     for name in ["sw.js", "index.html"]:
         found = re.findall(r'app\.(?:css|js)\?v=(\d+)', (ROOT / name).read_text(encoding="utf-8"))
         assert found == [version] * 2, (name, found)
+    assert f"VERSION = {version};" in (ROOT / "app.js").read_text(encoding="utf-8")
 
 
 def test_update_reaches_an_open_app(new_app, server):
@@ -1451,6 +1454,141 @@ def test_service_worker(new_app, server):
     page.reload()
     assert app.names() == ["Walk", "Read"]
     assert page.evaluate("document.fonts.load('17px \"Archivo Narrow\"').then(f => f.map(x => x.status))") == ["loaded"]  # the font works offline too
+
+
+def test_preferred_name(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    app.click("[data-tab=settings]")
+    app.page.fill("[name=me]", " <b>Sam</b> ")
+    assert app.stored()["me"] == "<b>Sam</b>"
+    app.click("[data-tab=today]", "[data-t=h1]", "[data-t=h2]")
+    assert app.page.locator("#ask p").first.inner_text() == "Nice work, <b>Sam</b>."
+    app.click("[data-tab=settings]")
+    assert app.page.input_value("[name=me]") == "<b>Sam</b>"
+    app.page.fill("[name=me]", " ")
+    assert "me" not in app.stored()
+
+
+def test_celebrations_can_be_turned_off(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    app.click("[data-tab=settings]", "[data-flip=cheer]")
+    assert app.page.locator("[data-flip=cheer]").get_attribute("aria-checked") == "false"
+    app.click("[data-tab=today]", "[data-t=h1]", "[data-t=h2]")
+    assert app.page.locator("#ask").is_hidden() and app.stored()["log"][day(0)] == ["h1", "h2"]
+
+
+def test_reminders_can_be_turned_off(new_app, server):
+    app = new_app(json.dumps({**sample_state(), "log": {day(-9): ["h1"]}}))
+    note = lambda i: app.page.locator(f"#sheet [id^=note-{i}]").count()
+    app.click(".bell")
+    assert note("backup") == 1 and note("plan") >= 1
+    app.click("[data-a=close]", "[data-tab=settings]")
+    assert "All On" in app.page.locator("[data-a=reminders]").inner_text()
+    app.click("[data-a=reminders]", "[data-flip=backup]")
+    assert app.page.locator("[data-flip=backup]").get_attribute("aria-checked") == "false"
+    app.click("[data-a=close]")
+    assert "3 of 4 On" in app.page.locator("[data-a=reminders]").inner_text()
+    app.click(".bell")
+    assert note("backup") == 0 and note("plan") >= 1
+    app.click("[data-a=close]", "[data-a=reminders]", "[data-flip=plan]", "[data-flip=pay]", "[data-flip=news]", "[data-a=close]")
+    assert app.page.locator(".bell").is_hidden()
+    app.page.reload()
+    assert app.page.locator(".bell").is_hidden()
+    app.click("[data-tab=settings]", "[data-a=reminders]", "[data-flip=backup]", "[data-a=close]")
+    assert app.page.locator(".bell").is_visible()
+
+
+def test_help_sheets(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    app.click("[data-tab=settings]", "[data-a=guide]")
+    assert "Weights and Boosts" in app.page.locator("#sheet").inner_text()
+    app.click("#sheet [data-a=how]")
+    assert "How Money Is Split" in app.page.locator("#sheet").inner_text()
+    app.click("[data-a=close]", "[data-flip=finance]", "[data-a=guide]")
+    assert "$" not in app.page.locator("#sheet").inner_text() and app.page.locator("#sheet [data-a=how]").count() == 0
+    app.click("[data-a=close]", "[data-a=about]")
+    text = app.page.locator("#sheet").inner_text()
+    assert "version" in text and "Archivo Narrow" in text and "Tabler Icons" in text
+
+
+def test_undo_import(new_app, server):
+    before, other = sample_state(), {**sample_state(), "log": {}}
+    app = new_app(json.dumps(before))
+    app.click("[data-tab=settings]")
+    assert app.page.locator("[data-a=undo]").count() == 0
+    app.import_file(json.dumps(other).encode())
+    app.click("[data-a=yes]", "[data-t=h1]", "[data-tab=settings]", "[data-a=undo]")
+    assert "will be removed" in app.page.locator("#ask p").inner_text()
+    app.click("[data-a=yes]")
+    assert app.stored() == before
+    app.click("[data-tab=settings]")
+    assert app.page.locator("[data-a=undo]").count() == 0 and "No backup yet" in app.page.locator("#app").inner_text()
+
+
+def test_undo_import_lasts_three_days(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    app.import_file(json.dumps({**sample_state(), "log": {}}).encode())
+    app.click("[data-a=yes]")
+    for days, count in [(3, 1), (4, 0)]:
+        app.page.clock.set_fixed_time(day(days) + "T12:00:00")
+        app.page.reload()
+        app.click("[data-tab=settings]")
+        assert app.page.locator("[data-a=undo]").count() == count
+    assert app.page.evaluate("localStorage.getItem('habitTree.undo')") is None
+
+
+def test_erase_removes_the_import_copy(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    app.import_file(json.dumps({**sample_state(), "log": {}}).encode())
+    app.click("[data-a=yes]", "[data-tab=settings]", "[data-a=reset]", "[data-a=yes]")
+    assert app.stored()["habits"] == [] and app.page.evaluate("localStorage.getItem('habitTree.undo')") is None
+
+
+def read_csv(app):
+    app.click("[data-tab=settings]")
+    data = app.download("[data-a=csv]")
+    assert data.startswith(b"\xef\xbb\xbf")  # tells Excel the file is UTF-8
+    return list(csv.DictReader(io.StringIO(data.decode("utf-8-sig"), newline="")))
+
+
+def test_spreadsheet_lists_misses(new_app, server):
+    s = sample_state()
+    s["habits"][0]["name"] = '=Walk, "far"'
+    s["reports"] = {day(-1): {"h2": {"note": "line one\nline two"}}}
+    app = new_app(json.dumps(s))
+    rows = read_csv(app)
+    assert list(rows[0]) == ["Date", "Group", "Item", "Type", "How Often", "Done", "Earned", "Note"]
+    assert [r["Date"] for r in rows] == sorted(r["Date"] for r in rows)
+    assert {r["Item"] for r in rows} == {"'=Walk, \"far\"", "Read"}
+    assert [r["Note"] for r in rows if r["Note"]] == ["line one\nline two"]
+    done = {(r["Date"], r["Item"][-4:]) for r in rows if r["Done"] == "Yes"}
+    assert len(done) == sum(len(v) for v in s["log"].values())
+    assert any(r["Done"] == "No" for r in rows) and not any(r["Date"] == day(0) and r["Done"] == "No" for r in rows)
+    app.click("[data-flip=finance]")
+    assert "Earned" not in read_csv(app)[0]
+
+
+def test_spreadsheet_adds_up_to_everything_earned(new_app, server):
+    app = new_app(json.dumps(sample_state()))
+    shown = app.total()
+    assert f"${sum(float(r['Earned']) for r in read_csv(app)):.2f} past year" == shown
+
+
+def test_spreadsheet_projects_and_weeks(new_app, server):
+    s = plan(december(31))
+    first = "2026-12-01"
+    pays = {"2026-12": {"amount": 30, "pct": 100}}
+    s["habits"][0].update(created=first, bonus=pays)
+    s["habits"].append({"id": "wk", "name": "Swim", "groupId": s["habits"][0]["groupId"], "value": 0, "order": 8, "archived": False, "created": first, "cadence": "weekly", "bonus": pays})
+    s["habits"].append({"id": "pr", "name": "Shed", "groupId": s["habits"][0]["groupId"], "value": 0, "order": 9, "archived": False, "created": first, "kind": "okr", "bonus": pays, "finished": "2026-12-20",
+                        "tasks": [{"id": "a", "name": "Sort", "from": first, "done": "2026-12-05"}, {"id": "b", "name": "Sweep", "from": first, "done": "2026-12-05"}, {"id": "c", "name": "Paint", "from": first}]})
+    s["log"]["2026-12-09"] = [*s["log"].get("2026-12-09", []), "wk"]
+    app = new_app(json.dumps(s), now=MONTH_END)
+    shown = app.total()
+    rows = read_csv(app)
+    assert f"${sum(float(r['Earned']) for r in rows):.2f} past year" == shown
+    assert [(r["Date"], r["Item"], r["Type"], r["Earned"]) for r in rows if "Shed" in r["Item"]] == [("2026-12-05", "Shed / Sort", "Task", "10.00"), ("2026-12-05", "Shed / Sweep", "Task", "10.00"), ("2026-12-20", "Shed", "Project", "10.00")]
+    assert [(r["Date"], r["Done"]) for r in rows if r["Item"] == "Swim"] == [("2026-12-05", "No"), ("2026-12-09", "Yes"), ("2026-12-19", "No"), ("2026-12-26", "No")]
 
 
 def main():

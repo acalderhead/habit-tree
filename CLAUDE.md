@@ -21,7 +21,7 @@ Personal, mobile-first habit tracker, styled as a punch card. The repository, th
 - Archive, never delete. A completed habit counts on its day even after it or its group is archived, so day totals and the all-time total agree.
 - Build day keys with `dkey()`, never `toISOString()`. Keys are local dates; UTC moves evening check-offs to the next day.
 - Past days are locked until the user unlocks that one day. Changing day locks it again.
-- When any app file changes, bump `VERSION` in `sw.js` and the matching `?v=` numbers in `sw.js` and `index.html`. Without them, a phone can load the new page with the old code. Add new app files to `FILES`, or they are missing offline.
+- When any app file changes, bump `VERSION` in `sw.js` and the matching numbers: `?v=` in `sw.js` and `index.html`, and `VERSION` in `app.js`, which About shows. Without them, a phone can load the new page with the old code. Add new app files to `FILES`, or they are missing offline.
 - Touch only caches that start with `habit-tree-`. Other projects on the same `github.io` address share the origin.
 - Escape user text with `esc()`. The UI is built from HTML strings.
 
@@ -42,7 +42,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 ## Data
 
 ```
-{ v: 1, sample: bool, title?, about?, finance?, tolerance?, paid?, plans?, drafts?, scale?, budget?,
+{ v: 1, sample: bool, me?, title?, about?, finance?, tolerance?, paid?, plans?, drafts?, scale?, budget?,
   groups:   [{ id, name, order, archived, parent?, archivedOn?, about?, areas?: [{ name, about? }] }],
   habits:   [{ id, name, groupId, value, order, archived, created, archivedOn?, past?,
                kind?, cadence?, spans?, bonus?, area?, about?, code?, due?, follows?, tasks?, finished?, priority?, boost? }],
@@ -63,6 +63,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 - `archivedOn`: first day the item is hidden. Items archived before this field existed do not have it.
 
 - `finance`: false hides every dollar amount. Amounts stay in the data and still set each habit's goal, and saving a form must not clear them. Travels with a backup.
+- `me`: the preferred name. It greets the user in the goal popover and nowhere else. Travels with a backup.
 - `title`: older field, a name for the plan. Nothing shows or edits it, but it stays in the data and in backups.
 - `tolerance`: the older, app-wide percent of a month that can be missed while still reaching the full amount, 10 if missing. Each plan now holds its own, and `tolerance(month)` reads the latest one. Habits with their own goal keep it.
 - `plans`: `{ "YYYY-MM": { amount?, tolerance, items: { habitId: parts }, on } }`, one for each month committed to. `parts` is the item's weight, 1, 2, or 4, or 1.5 times that if boosted: 1.5, 3, or 6. `commit()` splits the amount by parts, to the cent, and stores each result in the item's `bonus` for that month. `amount` is missing when finance mode was off.
@@ -141,11 +142,18 @@ Dashboard:
 - Activity and the weekly line share one scroll, and cover the past year: this week and the 52 before it. Each point on the line sits under its week's column, so both use the same grid columns. This week's point is hollow. Tapping a week shows its amount in the heading. All Time opens both in a sheet, from the first check-off on, where January is labeled with its year. Activity scrolls sideways on a phone, without a scroll bar, and opens on this week. A thin line outlines each month. Squares have four levels: blank, up to a third done, up to two thirds, and more.
 - Days You Miss Most counts daily habits only, up to yesterday.
 
-Settings: finance mode, Appearance, backups, and erasing. The theme is saved in `habitTree.theme`, never in a backup. Without one, the app follows the device.
+Settings:
+
+- The sections, in order: You, Plan, Appearance, Notifications, Help, and Your Data. Erase All Data is always last. Add no row for something that does not work yet.
+- The theme is saved in `habitTree.theme`, never in a backup. Without one, the app follows the device.
+- Reminders turns each kind of notification on or off. `habitTree.muted` lists the ones that are off. Celebrations off (`habitTree.cheers`) stops the goal popover, not the shine.
+- How It Works is a short guide. Keep it true when a screen changes. About shows the version, what is new, where data is kept, and the font and icon credits.
+- An import keeps what it replaced in `habitTree.undo` for 3 days, so it can be undone. Erasing removes that copy too. If there is no room for it, the app says so and asks again.
+- The spreadsheet is a CSV file with one row for each time a habit was due, misses included, and one for each finished task. Anything still open is left out. Its Earned column adds up to everything earned, and is left out with finance mode off. Text that starts like a formula gets an apostrophe in front.
 
 Messages:
 
-- Notifications open from a bell, there only while something waits. There are four kinds: plan a month (this one, the next in the last week of this one, or a finished one used without a plan), pay yourself for finished months, back up (a week after the first check-off, then every 30 days), and new features (`NEWS`). Each goes away once handled. Not Now hides one for 7 days. What was hidden and the last backup are saved on the device, in `habitTree.notices` and `habitTree.backed`.
+- Notifications open from a bell, there only while something waits. There are four kinds: plan a month (this one, the next in the last week of this one, or a finished one used without a plan), pay yourself for finished months, back up (a week after the first check-off, then every 30 days), and new features (`NEWS`). Each goes away once handled. Each kind can be turned off in Settings. Not Now hides one for 7 days. What was hidden and the last backup are saved on the device, in `habitTree.notices` and `habitTree.backed`.
 - The bell reminds about every unpaid month in the past year. It cannot reach a phone while the app is closed.
 - Filling a bar plays a shine. Filling the daily count, the month's habits, the projects, or the month's money opens a popover with the streak, a few figures, and a button to Dashboard. The view never changes by itself. One popover covers everything a tap completes. Each goal shows it once, per day or per month, tracked on the device in `habitTree.cheered`. There is no confetti. Reduced motion turns the animation off.
 - Notes save as they are typed. The item's panel lists earlier ones under the box, newest first.

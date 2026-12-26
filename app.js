@@ -1,6 +1,6 @@
 /* Habit Investor: all data lives in this browser's localStorage under one key. */
 (() => {
-const KEY = "habitTree.v1";
+const KEY = "habitTree.v1", VERSION = 22; /* the same number as in sw.js */
 const $ = s => document.querySelector(s);
 const app = $("#app"), sheet = $("#sheet"), scrim = $("#scrim"), dialog = $("#ask");
 const framed = self !== top; /* a claude.ai preview blocks downloads and browser dialogs */
@@ -56,7 +56,7 @@ const isDrafts = o => isObj(o) && Object.entries(o).every(([m, x]) => isMonth(m)
 const isPaid = p => isObj(p) && Object.entries(p).every(([m, x]) => /^\d{4}-\d{2}$/.test(m) && isObj(x) && Number.isFinite(x.amount) && isDay(x.on));
 const isReport = r => isObj(r) && optional(r.note, isText) && optional(r.pct, n => n >= 0 && n <= 100);
 const valid = s => isObj(s) && s.v === 1 && isObj(s.log) && Array.isArray(s.groups) && Array.isArray(s.habits)
-  && optional(s.title, isText) && optional(s.about, isText) && optional(s.finance, x => typeof x === "boolean") && optional(s.tolerance, x => x >= 0 && x <= 50) && optional(s.paid, isPaid) && optional(s.plans, isPlans) && optional(s.scale, x => x === 2) && optional(s.drafts, isDrafts) && optional(s.budget, b => isObj(b) && b.amount > 0 && Number.isFinite(b.amount) && /^\d{4}-\d{2}$/.test(b.through))
+  && optional(s.title, isText) && optional(s.me, isText) && optional(s.about, isText) && optional(s.finance, x => typeof x === "boolean") && optional(s.tolerance, x => x >= 0 && x <= 50) && optional(s.paid, isPaid) && optional(s.plans, isPlans) && optional(s.scale, x => x === 2) && optional(s.drafts, isDrafts) && optional(s.budget, b => isObj(b) && b.amount > 0 && Number.isFinite(b.amount) && /^\d{4}-\d{2}$/.test(b.through))
   && s.groups.every(g => isItem(g) && optional(g.about, isText) && optional(g.parent, isText) && optional(g.areas, isAreas))
   && s.habits.every(h => isItem(h) && Number.isFinite(h.value) && isDay(h.created)
     && optional(h.past, a => Array.isArray(a) && a.every(p => isObj(p) && isDay(p.to) && Number.isFinite(p.value)))
@@ -595,15 +595,46 @@ const progressTab = () => {
   <div class="sh"><h2>Activity</h2><span>${streak()} day streak</span></div>${heat(null, true, weekLine)}
   ${finance() ? row("Payouts", "payouts") : ""}${S.habits.some(isDaily) ? row("Days You Miss Most", "weekday") : ""}${row("All Time", "alltime")}`;
 };
-const settingsTab = () => `<div class="sh"><h2>Plan</h2></div>
-  ${S.about ? `<p class="tip">${esc(S.about)}</p>` : ""}
-  <button type="button" class="r two" role="switch" aria-checked="${finance()}" data-pick="finance" data-v="${finance() ? "off" : "on"}"><span class="nm">Finance Mode<small>Off hides every dollar amount. Nothing is deleted.</small></span><b>${finance() ? "On" : "Off"}</b></button>
-  <div class="sh"><h2>Appearance</h2></div>${pick("theme", "Appearance", [["auto", "Match Device"], ["light", "Light"], ["dark", "Dark"]], pref("theme") || "auto")}
-  <div class="sh"><h2>Backup</h2><span>${pref("backed") ? `Last one ${short(pref("backed"))}` : ""}</span></div><p class="tip">Your data is only on this device. Send yourself a backup now and then.</p>
-  ${canShare() ? row("Share Backup", "share") : ""}${row(framed ? "Copy Backup" : "Export Backup", "export")}${row("Import Backup", "import")}
+/* a setting that is on or off */
+const flip = (name, label, on, note = "") => `<button type="button" class="r two" role="switch" aria-checked="${on}" data-flip="${name}"><span class="nm">${label}${note ? `<small>${note}</small>` : ""}</span><b>${on ? "On" : "Off"}</b></button>`;
+const heading = (text, note = "") => `<div class="sh"><h2>${text}</h2><span>${note}</span></div>`;
+const settingsTab = () => {
+  const kinds = reminders(), on = kinds.filter(([id]) => reminds(id)).length, old = undoable();
+  return `${heading("You")}<label class="r two"><span>Preferred Name</span><input name="me" maxlength="${NAME_MAX}" value="${esc(S.me || "")}" placeholder="Add Your Name" autocomplete="off" enterkeyhint="done"></label>
+  ${heading("Plan")}${S.about ? `<p class="tip">${esc(S.about)}</p>` : ""}${flip("finance", "Finance Mode", finance(), "Off hides every dollar amount. Nothing is deleted.")}
+  ${heading("Appearance")}${pick("theme", "Appearance", [["auto", "Match Device"], ["light", "Light"], ["dark", "Dark"]], pref("theme") || "auto")}
+  ${heading("Notifications")}${row("Reminders", "reminders", on === kinds.length ? "All On" : on ? `${on} of ${kinds.length} On` : "Off")}${flip("cheer", "Celebrations", cheers(), "A short message when you reach a goal.")}
+  ${heading("Help")}${row("How It Works", "guide")}${row("About", "about", `Version ${VERSION}`)}
+  ${heading("Your Data", pref("backed") ? `Last backup ${short(pref("backed"))}` : "No backup yet")}${canShare() ? row("Share Backup", "share") : ""}${row(framed ? "Copy Backup" : "Export Backup", "export")}${row("Import Backup", "import")}${old ? row("Undo Last Import", "undo", `Until ${short(add(old.on, UNDO_DAYS))}`) : ""}
   <input type="file" id="imp" accept=".json,.txt,application/json,text/plain" hidden>
-  ${localStorage.getItem(BAD) ? `<p class="tip">Some saved data could not be read. It was set aside, not erased.</p>${row("Download Unreadable Data", "getbad")}` : ""}
-  <div class="sh"><h2>Start Over</h2></div><button class="lnk red" type="button" data-a="${S.sample ? "clearsample" : "reset"}">${S.sample ? "Clear Sample Data" : "Erase All Data"}</button>`;
+  ${row(framed ? "Copy as Spreadsheet" : "Export to Spreadsheet", "csv")}
+  ${localStorage.getItem(BAD) ? `${row("Download Unreadable Data", "getbad")}<p class="tip">Some saved data could not be read. It was set aside, not erased.</p>` : ""}
+  <button class="lnk red" type="button" data-a="${S.sample ? "clearsample" : "reset"}">${S.sample ? "Clear Sample Data" : "Erase All Data"}</button>`;
+};
+/* which reminders the bell shows, and whether goals are celebrated, kept on this device */
+const reminders = () => [["plan", "Plan a Month", "When a month needs its plan."], finance() && ["pay", "Pay Yourself", "When a finished month is unpaid."], ["backup", "Back Up", "A week in, then every 30 days."], ["news", "New Features", "When something is added."]].filter(Boolean);
+const muted = () => (pref("muted") || "").split(" ").filter(Boolean);
+const reminds = id => !muted().includes(id);
+const cheers = () => pref("cheers") !== "off";
+const reminderSheet = keep => { open = { type: "reminders" }; show(`<div class="shd"><h2>Reminders</h2>${X_BTN}</div><p class="tip">Choose what the bell tells you about.</p><div class="sws">${reminders().map(([id, label, note]) => flip(id, label, reminds(id), note)).join("")}</div>`, keep); };
+const guideSheet = () => {
+  open = { type: "guide" }; const part = (name, text) => `<h3>${name}</h3><p>${text}</p>`;
+  show(`<div class="shd"><h2>How It Works</h2>${X_BTN}</div><div class="how">
+  ${part("Punch a Hole", "Tap a hole when you finish something. Tap it again to undo.")}
+  ${part("Daily, Weekly, and Projects", "A daily habit is due every day. A weekly one counts once, on any day of the week. A project is done one task at a time. An orange underline means something is due soon.")}
+  ${part("Marks", "Small marks show the days or weeks before. Filled is done, and empty is a miss. The color turns orange after one miss and red after two in a row.")}
+  ${part("Fix an Earlier Day", "Go back to the day and tap the pencil. Tap the check when you're finished.")}
+  ${part("Plan a Month", "In Monthly Plan, choose what to work on, then commit. Nothing changes until you do. Ideas holds what you want to start later.")}
+  ${finance() ? `${part("Weights and Boosts", "Set a total for the month, then give each item a weight of 1×, 2×, or 4×. More weight pays more. Up to two items a month can have a boost, which adds half again.")}${row("How Money Is Split", "how")}
+  ${part("Pay Yourself", "Once a month's last week is over, mark the month as paid in Payouts. That locks it for good.")}` : ""}</div>`);
+};
+const aboutSheet = () => {
+  open = { type: "about" };
+  show(`<div class="shd"><h2>About</h2>${X_BTN}</div><div class="how"><p>Habit Investor, version ${VERSION}</p>
+  <h3>Your Data</h3><p>Everything you enter stays in this browser, on this device. Nothing is sent anywhere. Clearing the browser's data erases it, so keep a backup.</p>
+  <h3>What's New</h3>${NEWS.filter(x => !x.if || x.if()).map(x => `<p><b>${x.title.replace("New: ", "")}.</b> ${x.text}</p>`).join("")}
+  <h3>Credits</h3><p>The font is Archivo Narrow, under the <a href="archivo-narrow-license.txt" target="_blank" rel="noopener">SIL Open Font License</a>. The tab icons are from <a href="https://github.com/tabler/tabler-icons" target="_blank" rel="noopener">Tabler Icons</a>, under the MIT License.</p></div>`);
+};
 
 const TABS = { today: punchTab, month: planningTab, progress: progressTab, settings: settingsTab };
 /* the first button at the top right belongs to the screen: ? in Monthly Plan, and the pencil or lock on a past day */
@@ -812,6 +843,7 @@ const snooze = (id, until) => pref("notices", JSON.stringify({ ...snoozed(), [id
 const NEVER = "9999-12-31";
 /* new features. Someone starting out does not see these: to them everything is new. */
 const NEWS = [
+  { id: "settings", title: "New: More in Settings", text: "Add your name, choose your reminders, undo an import, or export a spreadsheet.", act: "settings", label: "Open Settings" },
   { id: "punch", title: "New: Punch Card and Monthly Plan", text: "Punch Card holds your holes for the day. Monthly Plan sets the month, with weights of 1×, 2×, and 4×, and keeps ideas for later. Light and dark moved to Settings.", act: "plan", label: "Open Monthly Plan" },
   { id: "weekday", title: "New: By Weekday", text: "See which days you miss most. The link is under Activity, in Dashboard.", act: "weekday", label: "Open" },
   { id: "payouts", title: "New: Payouts", text: "Check off each month once you have paid yourself.", act: "payouts", label: "Open", if: finance }
@@ -830,7 +862,7 @@ const notices = () => {
   if (unpaid.length) list.push({ id: `pay-${unpaid[0][0]}`, title: `Pay Yourself for ${unpaid.length > 1 ? `${unpaid.length} Months` : fmt(unpaid[0][0] + "-01", { month: "long" })}`, text: `${money(unpaid.reduce((a, x) => a + x[1], 0))} earned and not yet paid.`, yes: unpaid.length > 1 ? `data-a="payouts">See Months` : `data-paid="${unpaid[0][0]}">Mark Paid` });
   if (!S.sample && first && (last ? add(last, 30) <= t : add(first, 7) <= t)) list.push({ id: "backup", title: "Back Up Your Data", text: `${last ? `Your last backup was ${short(last)}.` : "You have not made a backup yet."} Your data is only on this device.`, yes: `data-a="${canShare() ? "share" : "export"}">${framed ? "Copy Backup" : "Back Up"}` });
   NEWS.filter(x => !x.if || x.if()).forEach(x => list.push({ ...x, no: `data-got="${x.id}">Got It`, yes: `data-got="${x.id}" data-a="${x.act}">${x.label}` }));
-  return list.filter(x => !(off[x.id] > t));
+  return list.filter(x => !(off[x.id] > t) && reminds((/^(plan|pay|backup)/.exec(x.id) || ["news"])[0]));
 };
 const paintBell = () => { const n = notices().length, b = $(".bell"); b.hidden = !n; b.setAttribute("aria-label", `Notifications: ${n}`); };
 const noticeSheet = keep => {
@@ -846,17 +878,64 @@ const backup = () => JSON.stringify(S, null, 1);
 const shareFile = () => new File([backup()], `habits-${today()}.txt`, { type: "text/plain" });
 const canShare = () => { try { return !framed && navigator.canShare({ files: [shareFile()] }); } catch (e) { return false; } };
 const share = () => navigator.share({ files: [shareFile()], title: "Habit Backup" }).then(backedUp).catch(e => { if (e.name !== "AbortError") ask("This device could not share the backup. Use Export Backup instead."); });
-const download = (text, name, then = () => {}) => {
-  if (framed) return navigator.clipboard.writeText(text).then(() => { then(); ask("Backup copied. Paste it into a text file to keep it."); }, () => ask("This preview could not copy the backup."));
-  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.download = name; a.click(); then();
+const download = (text, name, then = () => {}, what = "Backup", type = "application/json") => {
+  if (framed) return navigator.clipboard.writeText(text).then(() => { then(); ask(`${what} copied. Paste it into a text file to keep it.`); }, () => ask(`This preview could not copy the ${what.toLowerCase()}.`));
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); then();
 };
 const replaceAll = x => { pref("cheered", ""); S = x; migrate(); planMonth = null; tab = "today"; starter = null; draft = null; sel = {}; save(); close(); render(); };
-const erase = () => replaceAll(blank());
+const erase = () => { pref("undo", ""); replaceAll(blank()); };
+/* One row for each time a habit was due, done or not, and one for each finished task. What is still open is left out. The Earned column adds up to everything earned. */
+const spreadsheet = () => {
+  const t = today(), rows = [], pay = finance(), first = firstDay();
+  S.habits.forEach(h => {
+    const g = S.groups.find(x => x.id === h.groupId), group = g ? groupLabel(g) : "", noted = new Set();
+    const line = (k, item, type, often, yes, got) => { const note = noted.has(k) ? "" : report(k, h.id).note || ""; noted.add(k); rows.push([k, group, item, type, often, yes, got, note]); };
+    if (isOkr(h)) {
+      const list = (h.tasks || []).filter(x => x.done && x.done <= t), days = [...new Set([...list.map(x => x.done), h.finished, ...Object.keys(S.log).filter(k => done(k, h.id))])].filter(k => k && k <= t).sort();
+      days.forEach(k => {
+        const m = k.slice(0, 7), b = bonusOn(h, k), all = monthTasks(h, m), paid = b && openIn(h, m) && !(k.slice(8) !== "01" && complete(h, add(k, -1))); let left = earnedOn(h, k);
+        list.filter(x => x.done === k).forEach(x => { const i = all.indexOf(x), got = paid && i >= 0 ? cents(payTo(b.amount, all.length, i + 1) - payTo(b.amount, all.length, i)) : 0; left = cents(left - got); line(k, `${h.name} / ${x.name}`, "Task", "Once", "Yes", got); });
+        if (h.finished === k || left || !noted.has(k)) line(k, h.name, "Project", "Once", h.finished === k ? "Yes" : "", left);
+      });
+    } else {
+      const often = CADENCE[cadence(h)][0], due = k => activeOn(h, k) && liveOn(h, k) && groupLive(h, k);
+      for (let s = periodStart(h, first); s <= t;) {
+        let e = s, hit = false; for (;;) { if (e <= t && done(e, h.id)) { hit = true; line(e, h.name, "Habit", often, "Yes", earnedOn(h, e)); } const n = add(e, 1); if (period(h, n) !== period(h, s)) break; e = n; }
+        if (!hit && e < t && due(e)) line(e, h.name, "Habit", often, "No", 0);
+        s = add(e, 1);
+      }
+    }
+    /* a note on a day without a row of its own */
+    reportDays(h.id).filter(k => !noted.has(k) && report(k, h.id).note).forEach(k => line(k, h.name, isOkr(h) ? "Project" : "Habit", isOkr(h) ? "Once" : CADENCE[cadence(h)][0], "", 0));
+  });
+  /* text that starts like a formula is kept as text */
+  const cell = x => { const v = typeof x === "number" ? x.toFixed(2) : /^[=+@\t-]/.test(x) ? `'${x}` : x; return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+  const all = [["Date", "Group", "Item", "Type", "How Often", "Done", "Earned", "Note"], ...rows.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)];
+  return "\ufeff" + all.map(r => r.filter((_, i) => pay || i !== 6).map(cell).join(",")).join("\r\n") + "\r\n";
+};
+/* a phone opens its share menu, which is the sure way to save a file from an installed app */
+const exportCsv = () => {
+  const text = spreadsheet(), name = `habits-${today()}.csv`, file = new File([text], name, { type: "text/csv" }), save = () => download(text, name, undefined, "Spreadsheet", "text/csv"); let can = false;
+  try { can = !framed && matchMedia("(pointer: coarse)").matches && navigator.canShare({ files: [file] }); } catch (e) {}
+  return can ? navigator.share({ files: [file] }).catch(e => { if (e.name !== "AbortError") save(); }) : save();
+};
+/* What an import replaced is kept on this device for a few days. */
+const UNDO_DAYS = 3;
+const undoable = () => { try { const x = JSON.parse(pref("undo")); return x && today() <= add(x.on, UNDO_DAYS) && valid(x.data) ? x : null; } catch (e) { return null; } };
+const importData = x => {
+  const go = () => { pref("backed", today()); replaceAll(x); }, some = S.habits.length || Object.keys(S.log).length;
+  if (!some) return go();
+  pref("undo", ""); pref("undo", JSON.stringify({ on: today(), backed: pref("backed"), data: S }));
+  if (!undoable()) return ask("There isn't room to keep a copy of your current data, so this can't be undone. Replace it anyway?", "Replace", go);
+  go(); toast(`Imported. You can undo this in Settings until ${short(add(today(), UNDO_DAYS))}.`);
+};
+const undoImport = () => { const x = undoable(); if (!x) return render(); pref("undo", ""); pref("backed", x.backed || ""); replaceAll(x.data); toast("Import undone."); };
 const toastBox = $("#toast"); let toastTimer = 0;
 /* Reaching a goal opens a short congratulations, once: per day for the daily goal, per month for the others. Unchecking and checking again stays quiet. */
 const cheered = () => (pref("cheered") || "").split(" ").filter(Boolean);
 const bestStreak = () => { let best = 0, n = 0, last = ""; loggedDays().forEach(k => { n = last && add(last, 1) === k ? n + 1 : 1; best = Math.max(best, n); last = k; }); return best; };
 const celebrate = goals => {
+  if (!cheers()) return false;
   const month = fmt(day, { month: "long" }), m = monthStats(day), s = dayStats(day), days = n => `${n} ${n === 1 ? "day" : "days"}`;
   const GOALS = {
     month: ["Full Amount Earned", `You earned all ${money(m.pool)} for ${month}.`],
@@ -870,7 +949,7 @@ const celebrate = goals => {
   const now = streak(), best = bestStreak(), all = loggedDays().reduce((t, k) => t + LINES.done[1](k), 0);
   const facts = [["Best streak", now >= best ? "This one" : days(best)], [`Full days in ${month}`, full], ["Done all time", all.toLocaleString("en-US")], finance() && m.pool ? [`Earned in ${month}`, money(m.got)] : 0];
   onYes = null; dialog.className = "cheer";
-  dialog.innerHTML = `<h2>${GOALS[hit[0]][0]}</h2><p class="big"><b>${now}</b> day streak</p>${hit.map(g => `<p class="tip">${GOALS[g][1]}</p>`).join("")}${kv(facts)}<div class="btns"><button class="btn" type="button" data-a="progress">See Dashboard</button><button class="btn p" type="button" data-a="no">Keep Going</button></div>`;
+  dialog.innerHTML = `${S.me ? `<p>Nice work, ${esc(S.me)}.</p>` : ""}<h2>${GOALS[hit[0]][0]}</h2><p class="big"><b>${now}</b> day streak</p>${hit.map(g => `<p class="tip">${GOALS[g][1]}</p>`).join("")}${kv(facts)}<div class="btns"><button class="btn" type="button" data-a="progress">See Dashboard</button><button class="btn p" type="button" data-a="no">Keep Going</button></div>`;
   if (!dialog.open) dialog.showModal();
   return true;
 };
@@ -924,12 +1003,15 @@ const move = (kind, id, by) => {
   list.forEach((o, i) => { o.order = i; }); save(); render(); manageSheet(true);
   const find = d => sheet.querySelector(`[data-move="${d}"][data-id="${id}"]`), b = find(by); (b.disabled ? find(-by) : b).focus({ preventScroll: true });
 };
+const flipFinance = on => { if (on) delete S.finance; else S.finance = false; save(); settle(); };
 document.addEventListener("click", e => {
   const b = e.target.closest("button,[data-day]"); if (!b) { if (e.target === scrim) close(); return; }
   const d = b.dataset;
   if (d.week) return readWeek(b);
   toastBox.hidden = true;
-  if (d.pick === "finance") { if (d.v === "on") delete S.finance; else S.finance = false; save(); return settle(); }
+  if (d.flip === "finance") return flipFinance(!finance());
+  if (d.flip === "cheer") { pref("cheers", cheers() ? "off" : ""); return render(); }
+  if (d.flip) { const all = muted(); pref("muted", (all.includes(d.flip) ? all.filter(x => x !== d.flip) : [...all, d.flip]).join(" ")); render(); return reminderSheet(true); }
   if (d.pick === "line") {
     line = d.v; pref("line", line); render(); if (!open) return;
     const at = sheet.querySelector(".hms").scrollLeft, y = sheet.scrollTop; allTimeSheet(); sheet.querySelector(".hms").scrollLeft = at; sheet.scrollTop = y; return;
@@ -979,7 +1061,12 @@ document.addEventListener("click", e => {
     case "plan": planMonth = d.m || thisMonth(); planView = "month"; return goTab("month");
     case "addplan": planMonth = thisMonth(); stage(planMonth, d.id); planView = "month"; goTab("month"); return toast("Added to the draft. Commit to keep it.");
     case "months": return monthsSheet(+planMonth.slice(0, 4));
-    case "how": return howSheet();
+    case "how": planMonth = planMonth || thisMonth(); return howSheet();
+    case "reminders": return reminderSheet();
+    case "guide": return guideSheet();
+    case "about": return aboutSheet();
+    case "csv": return exportCsv();
+    case "undo": return ask(`Put back your data from before the ${short(undoable().on)} import? Anything you added or punched since then will be removed.`, "Undo Import", undoImport);
     case "paidday": return saysPaid(day.slice(0, 7));
     case "discard": dropDraft(planMonth); save(); return render();
     case "commit": {
@@ -1017,6 +1104,7 @@ document.addEventListener("input", e => {
     const old = x.dataset.was ?? x.defaultValue; if (nameWidth(x.value) > NAME_WIDTH && x.value.length > old.length) x.value = old;
     x.dataset.was = x.value; const left = x.parentNode.querySelector(".left"); if (left) left.textContent = `${nameLeft(x.value)} characters left`;
   }
+  if (x.name === "me") { const v = x.value.trim(); if (v) S.me = v; else delete S.me; save(); }
   if (x.name === "total") { setDraft(planMonth, { amount: Math.max(0, cents(parseFloat(x.value.replace(/[$,]/g, "")) || 0)) }); paintPlan(); }
   if (x.name === "note") { draft = { day }; saveNote(x); }
   if (x.name === "task") taskDraft = { id: x.form.dataset.id, text: x.value };
@@ -1030,7 +1118,7 @@ document.addEventListener("change", e => {
   if (e.target.name === "cadence") { $("#f").dataset.kind = e.target.value === "okr" ? "okr" : "kpi"; return; }
   if (e.target.name === "groupId") { const on = e.target.value === "new", box = $("#newgroup"); box.hidden = !on; box.querySelector("input").required = on; if (on) box.querySelector("input").focus(); return; }
   if (e.target.id !== "imp" || !e.target.files[0]) return;
-  e.target.files[0].text().then(t => { const x = JSON.parse(t); if (!valid(x)) throw 0; ask("Replace the data on this device with this backup?", "Replace", () => { pref("backed", today()); replaceAll(x); }); }).catch(() => ask("That file is not a backup from this app. Your data was not changed."));
+  e.target.files[0].text().then(t => { const x = JSON.parse(t); if (!valid(x)) throw 0; ask("Replace the data on this device with this backup?", "Replace", () => importData(x)); }).catch(() => ask("That file is not a backup from this app. Your data was not changed."));
   e.target.value = "";
 });
 const saveNote = box => {
@@ -1090,6 +1178,7 @@ const atMidnight = () => { const d = new Date(); setTimeout(() => { newDay(); at
 atMidnight();
 ["visibilitychange", "focus", "pageshow"].forEach(x => window.addEventListener(x, () => { if (!document.hidden) newDay(); }, true));
 
+if (!undoable()) pref("undo", ""); /* its days are over */
 if (fresh) NEWS.forEach(x => snooze(x.id, NEVER));
 if (!KINDS[view]) view = "day";
 migrate(); save(); render();

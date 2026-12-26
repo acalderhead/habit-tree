@@ -25,14 +25,15 @@ A small habit tracker that runs as a web app on a phone, styled as a punch card.
 ## Update the app
 
 1. Change the files.
-2. Change `VERSION` in `sw.js` and the matching `?v=` numbers in `sw.js` and `index.html`, so phones drop the old cached copy.
+2. Change `VERSION` in `sw.js` and the matching numbers, `?v=` in `sw.js` and `index.html` and `VERSION` in `app.js`, so phones drop the old cached copy.
 3. Push. The phone loads the new version the next time it opens the app online.
 
 ## Data
 
 - Data lives in `localStorage` under the key `habitTree.v1`, on one device and one browser only.
 - Use **Settings > Share Backup** to send a backup to email, Drive, or another app. It appears on devices that can share files.
-- Use **Settings > Export Backup** to save a JSON file. Use **Import Backup** to restore it.
+- Use **Settings > Export Backup** to save a JSON file. Use **Import Backup** to restore it. For three days, **Undo Last Import** puts back what it replaced.
+- Use **Settings > Export to Spreadsheet** for a CSV file that opens in Excel or Google Sheets, with a row for each time a habit was due.
 - A plan counts for its own month. Once you mark a month as paid, it can no longer change.
 - The app starts empty. Nothing you enter is sent anywhere, so other visitors to the same address never see it.
 - An optional `starter.json` beside the app fills in the first run. It uses the backup format. Keep it out of a public repository, and use **Import Backup** on the phone instead.
