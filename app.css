@@ -1,3 +1,4 @@
+@font-face{font-family:"Archivo Narrow";src:url(archivo-narrow.woff2) format("woff2");font-weight:400 700;font-display:swap}
 /* a punch card: white paper, black ink, and blue for what is done or earned */
 :root{color-scheme:light dark;--paper:light-dark(#fff,#121212);--ink:light-dark(#111,#f4f4f4);--mute:light-dark(#565656,#b3b3b3);--rule:light-dark(#b9b9b9,#474747);--now:light-dark(#ededed,#2b2b2b);--none:light-dark(#e3e3e3,#2b2b2b);--blue:light-dark(#1746d1,#8fadff);--b1:light-dark(#bccbf6,#2a3a6e);--b2:light-dark(#6f8ee6,#5672c4);--risk:light-dark(#a04600,#ffb057);--late:light-dark(#c1121f,#ff8680);--due:light-dark(#d96a00,#ffb057);--due-on:light-dark(#ff9a3d,#c25a00);--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}

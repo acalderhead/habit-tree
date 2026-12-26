@@ -49,7 +49,6 @@ def sample_state():
 class App:
     def __init__(self, browser, url, raw=None, width=375, now=None, ticking=None):
         context = browser.new_context(viewport={"width": width, "height": 812}, accept_downloads=True)
-        context.route("https://fonts.*/**", lambda route: route.abort())  # the tests must not depend on the network
         self.page = context.new_page()
         self.page.set_default_timeout(8000)
         self.errors = []
@@ -1428,6 +1427,7 @@ def test_service_worker(new_app, server):
     server.server_close()
     page.reload()
     assert app.names() == ["Walk", "Read"]
+    assert page.evaluate("document.fonts.load('17px \"Archivo Narrow\"').then(f => f.map(x => x.status))") == ["loaded"]  # the font works offline too
 
 
 def main():

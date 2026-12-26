@@ -14,9 +14,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
-<!-- loaded without holding up the page, so the app still opens at once without a connection -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;700&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="app.css?v=15">
+<link rel="preload" href="archivo-narrow.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css?v=16">
 </head>
 <body>
 <header class="top">
@@ -39,6 +38,6 @@
 <section id="sheet" role="dialog" aria-modal="true" hidden></section>
 <div id="toast" role="status" hidden></div>
 <dialog id="ask"></dialog>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

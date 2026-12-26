@@ -12,6 +12,7 @@ A small habit tracker that runs as a web app on a phone, styled as a punch card.
 | `sw.js` | Service worker: lets the app open offline |
 | `manifest.webmanifest` | Name, icon and full-screen mode for the home screen |
 | `icon.svg`, `icon-*.png` | App icons |
+| `archivo-narrow.woff2` | The font, Archivo Narrow. Its license is in `archivo-narrow-license.txt` |
 
 ## Publish on GitHub Pages
 

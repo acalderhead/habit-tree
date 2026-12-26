@@ -91,7 +91,7 @@ General:
 
 - Four tabs along the bottom, as text: Punch, Planning, Progress, and Settings. In the code they are `today`, `month`, `progress`, and `settings`. The title, the bell, and + stay pinned at the top.
 - White paper, black ink. Blue is what is done or earned, and nothing else. Orange and red are for misses and due dates. Dark mode uses the same roles.
-- One font, Archivo Narrow, in five styles: 15 and 17 px, each regular or bold, and 22 px bold.
+- One font, Archivo Narrow, in the app as `archivo-narrow.woff2` (Latin letters only, with its license beside it), in five styles: 15 and 17 px, each regular or bold, and 22 px bold.
 - Spacing: the `--s1` to `--s5` variables, on a 12 px page margin.
 - Nothing jumps. The date or month row, the two rows under it, the toggle, and the column heads sit at the same height on every day, view, month, and tab. A test checks this. Add no row there that comes and goes.
 - Names have at most 24 characters and 165 px, so they never wrap. Below 390 px they are 15 px.
@@ -160,4 +160,3 @@ Messages:
 ## Open items
 
 - Undecided: whether the edit form gets a "Fix Past Days Too" option. A mistyped value cannot be corrected for earlier days today.
-- Archivo Narrow loads from Google Fonts. To work offline, its file has to be added to the app and to `FILES`.
