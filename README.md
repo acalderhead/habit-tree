@@ -1,6 +1,6 @@
-# Habit Tree
+# Habit Investor
 
-A small habit tracker that runs as a web app on a phone. Habits sit in a tree of groups, colored by how each one is going. Tap a habit to report on it. Each habit can earn up to a set amount per month. Data stays in the phone's browser storage.
+A small habit tracker that runs as a web app on a phone, styled as a punch card. Punch a hole for each habit you do. Plan each month with a total, and a weight for each habit or project, and check-offs earn their part of it. Data stays in the phone's browser storage.
 
 ## Files
 
@@ -32,7 +32,7 @@ A small habit tracker that runs as a web app on a phone. Habits sit in a tree of
 - Data lives in `localStorage` under the key `habitTree.v1`, on one device and one browser only.
 - Use **Settings > Share Backup** to send a backup to email, Drive, or another app. It appears on devices that can share files.
 - Use **Settings > Export Backup** to save a JSON file. Use **Import Backup** to restore it.
-- A new monthly amount applies from the current month. Earlier months keep the amount they had.
+- A plan counts for its own month. Once you mark a month as paid, it can no longer change.
 - The app starts empty. Nothing you enter is sent anywhere, so other visitors to the same address never see it.
 - An optional `starter.json` beside the app fills in the first run. It uses the backup format. Keep it out of a public repository, and use **Import Backup** on the phone instead.
 - Archived habits stay in past days, the heatmap, and earnings.
