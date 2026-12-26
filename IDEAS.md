@@ -4,7 +4,7 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 
 ## To settle in the redesign
 
-The new look is in the app on the `design-updates` branch, not on the live site. Punch Card is approved apart from the first item below and the goal popover. Monthly Plan works but is not approved yet.
+The new look is in the app on the `design-updates` branch, not on the live site. Punch Card is approved apart from the first item below and the goal popover. Settings is approved apart from its help pages and the erase question, both below. Monthly Plan works but is not approved yet.
 
 - **Sign off on individual items.** In both Punch Card and Monthly Plan. Not reviewed yet.
 - **Total and misses allowed.** Make them, and the way to set them, cleaner. They should not be bars. They only need the same heights as the bars in Punch Card, so nothing jumps when switching tabs.
@@ -15,6 +15,7 @@ The new look is in the app on the `design-updates` branch, not on the live site.
 - **Editing the plan.** Show how more cleanly.
 - **Committing again.** Decide how to show it, if at all.
 - **How It Works and About.** Both are drafts. Review them once they are better written.
+- **The erase question.** Review its popover beside the app's other questions, such as archiving, importing, and marking a month as paid, so they all look and work alike.
 - **Anything else.** Look over Monthly Plan once more for what this list misses.
 
 ## Open
