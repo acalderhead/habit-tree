@@ -72,7 +72,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 - `drafts`: `{ "YYYY-MM": { amount?, tolerance?, parts?, add?, out? } }`, only what differs from the plan, or from the month before if there is no plan. `draftOf()` puts it together. A draft counts for nothing until it is committed.
 - `budget`: older field, one total split again on every save. `migrate()` turns it into a plan for its last month and leaves the amounts as they are.
 - Projects share the total too. A project's part is split over the tasks on its list that month (`monthTasks()`), leaving out tasks finished earlier, and tolerance does not apply. Without tasks, marking it complete pays the whole part. A project with nothing left to do is left out of a new plan.
-- How Money Is Split, behind the ? in Monthly Plan, explains the method with a live example. Keep it true when the method changes.
+- How Money Is Split, behind the ? in Plan, explains the method with a live example. Keep it true when the method changes.
 - `priority`: the item's weight, 1, 2 (the default), or 4. It is where the next draft starts, and committing updates it. A 3 is an old high. Nobody types an amount for a single item.
 - `boost`: older field, read only by `migrate()`. A boost now lives in the plan's `items` and is not carried to the next month. The limit is always two a month. Months committed with more keep them.
 - `paid`: `{ "YYYY-MM": { amount, on } }`, the months marked as paid out. A month paid by an older version, which earned more afterward, still shows the difference as to pay.
@@ -90,14 +90,14 @@ The service worker registers on https only. Local runs do not use it unless a te
 
 General:
 
-- Four tabs along the bottom, as icons: Punch Card (a punched hole), Monthly Plan (a target), Dashboard (a pie with one slice pulled out), and Settings (a gear). All four are round, so they read as one set. Screen readers get the names. A line on top marks the current one. In the code they are `today`, `month`, `progress`, and `settings`. The tab's name and the buttons beside it stay pinned at the top.
+- Four tabs along the bottom, as icons: Punch Card (a punched hole), Plan (a target), Dashboard (a pie with one slice pulled out), and Settings (a gear). All four are round, so they read as one set. Screen readers get the names. A line on top marks the current one. In the code they are `today`, `month`, `progress`, and `settings`. The tab's name and the buttons beside it stay pinned at the top.
 - White paper, black ink. Blue is what is done or earned, and nothing else. Orange and red are for misses and due dates. Dark mode uses the same roles.
 - One font, Archivo Narrow, in the app as `archivo-narrow.woff2` (Latin letters only, with its license beside it), in five styles: 15 and 17 px, each regular or bold, and 22 px bold.
 - Spacing: the `--s1` to `--s5` variables, on a 12 px page margin.
 - Nothing jumps. The date or month row, the two rows under it, the toggle, and the column heads sit at the same height on every day, view, month, and tab. A test checks this. Add no row there that comes and goes.
 - Names have at most 24 characters and 165 px, so they never wrap. Below 390 px they are 15 px.
 - Everyday words only: Habit and Project, never KPI or OKR, on screen. The stored `kind` stays `"okr"`.
-- The manage icon, only in Monthly Plan, opens Manage: New Item, New Group, and every item and group to edit, reorder, or archive. There is no + anywhere. An empty list offers to add an item. New Item is one form: name, group, how often (Project is one of the choices), and Put It In: this month, the next, or Ideas. It starts from where you are. The rest is under More Options.
+- The manage icon, only in Plan, opens Manage: New Item, New Group, and every item and group to edit, reorder, or archive. There is no + anywhere. An empty list offers to add an item. New Item is one form: name, group, how often (Project is one of the choices), and Put It In: this month, the next, or Ideas. It starts from where you are. The rest is under More Options.
 - The app is a phone app at every screen size: one centered column, 430 px at most (`--page`), with sheets and tabs the same width. Add no layout for wide screens.
 - Sheets come down from the top, because the phone keyboard covers the bottom. They shrink to fit above it. The page behind them does not scroll.
 - Text links are muted and plain. Underline only links inside a sentence or message.
@@ -126,13 +126,13 @@ Punch Card:
 - A week, 2 weeks, or month counts once, toward the month that holds most of its days (`home()`), and stays open until it ends. Money follows the same rule.
 - A past day shows progress, notes, and totals as of that day. Names, cadence, and due dates are not kept by date, so edits to them change past days too, and can change what a paid month shows as earned.
 
-Monthly Plan, which is still being settled (see IDEAS.md):
+Plan, which is still being settled (see IDEAS.md):
 
-- The same rows as Punch Card: the month, back to the first and up to the next, then the total and the misses allowed, then the toggle. What can be typed or chosen is in a box. The total and misses are not bars.
+- The same rows as Punch Card: the month, back to the first and up to the next, then the total and the misses allowed, then the toggle. The total and the misses allowed have the label at the left and the value at the right with a pencil, edited in place as in Settings (`field()`). The total and misses are not bars.
 - The Plan view has the weights 1×, 2×, and 4×, a square switch for Boost, and what each item can pay. Boost adds half again to the item's own weight. All six settings pay differently. Weights are never called low, medium, or high, because everything tracked matters.
 - Ideas are items waiting to start. A hole puts one in the month on screen. Leaving an item out is in its panel.
 - Nothing counts until it is committed. The bar above the tabs says how many items start or are left out, and what earned money would become. Undo Changes drops the draft.
-- An item added to a committed month is active at once but earns nothing until it is in the plan. Monthly Plan lists it under Not in This Plan.
+- An item added to a committed month is active at once but earns nothing until it is in the plan. Plan lists it under Not in This Plan.
 - A finished month is read only, and shows what each item earned. One that was used without a plan can still be committed to until it is paid.
 
 Dashboard:

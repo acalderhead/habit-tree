@@ -103,8 +103,13 @@ class App:
         if month:
             self.click("[data-mo='1']")
         if total is not None:
-            self.page.fill("[name=total]", str(total))
+            self.type_total(str(total))
         self.click("[data-a=commit]")
+
+    def type_total(self, amount):
+        if not self.page.locator("[name=total]").is_editable():
+            self.page.click("[data-field=total]")
+        self.page.fill("[name=total]", amount)
 
     def ideas(self, *ids):
         """Put items into the month on screen, or take them out again."""
@@ -473,7 +478,7 @@ def test_next_month_needs_its_own_commit(new_app, server):
     app = new_app(json.dumps(state), now="2026-12-28T12:00:00")
     page = app.page
     app.click(".bell", "[id='note-plan-2027-01'] [data-a=plan]")
-    assert page.locator("[name=total]").input_value() == "60.00" and "Commit to January" in page.locator("#pfoot").inner_text()
+    assert page.locator("[name=total]").input_value() == "$60.00" and "Commit to January" in page.locator("#pfoot").inner_text()
     assert page.locator("[data-wt=h1][aria-pressed=true]").evaluate_all("x => x.map(b => b.dataset.v)") == ["4"]  # a boost is not carried over
     app.click("#plist [data-h=h2]", "#sheet [data-stage=h2]", "#sheet [data-a=close]")
     app.ideas("x1")
@@ -692,8 +697,8 @@ def test_weights_split_the_total(new_app, server):
     page = app.page
     amounts = lambda m="2026-12": {h["id"]: h["bonus"][m]["amount"] for h in app.stored()["habits"] if h.get("bonus", {}).get(m) and h["id"] != "x1"}
     app.view("month")
-    assert page.locator("[name=total]").input_value() == "50.00"  # an idea's old amount is left out
-    page.fill("[name=total]", "90")
+    assert page.locator("[name=total]").input_value() == "$50.00"  # an idea's old amount is left out
+    app.type_total("90")
     app.click("[data-wt=h2][data-v='4']", "[data-wt=h3][data-v='1']")
     assert page.locator("[data-amt]").all_inner_texts() == ["$20.00", "$40.00", "$10.00", "$20.00"]  # 2, 4, 1 and 2 of 9 parts
     assert page.locator(".g .n").inner_text() == "$90.00"
@@ -727,7 +732,7 @@ def test_boost(new_app, server):
     page = app.page
     pressed = lambda i: page.locator(f"[data-wt={i}][aria-pressed=true]").evaluate_all("x => x.map(b => b.dataset.v)")
     app.view("month")
-    page.fill("[name=total]", "100")
+    app.type_total("100")
     app.click("[data-wt=h1][data-v=boost]", "[data-wt=h2][data-v=boost]", "[data-wt=h3][data-v=boost]")
     assert "Two boosts a month" in page.locator("#toast").inner_text()
     assert [pressed(i) for i in ("h1", "h2", "h3")] == [["2", "boost"], ["2", "boost"], ["2"]]
@@ -823,12 +828,12 @@ def test_tabs(new_app, server):
     page = app.page
     box = lambda item: page.locator(item).bounding_box()
     assert box(".tabs")["y"] + box(".tabs")["height"] == 812  # along the bottom of a phone
-    assert [page.get_by_role("button", name=n, exact=True).locator("svg").count() for n in ("Punch Card", "Monthly Plan", "Dashboard", "Settings")] == [1] * 4  # icons keep their names
+    assert [page.get_by_role("button", name=n, exact=True).locator("svg").count() for n in ("Punch Card", "Plan", "Dashboard", "Settings")] == [1] * 4  # icons keep their names
     titles = []
     for tab in ("today", "month", "progress", "settings"):
         app.view(tab)
         titles.append(page.locator("h1").inner_text())
-    assert titles == ["Punch Card", "Monthly Plan", "Dashboard", "Settings"]
+    assert titles == ["Punch Card", "Plan", "Dashboard", "Settings"]
     app.view("today")
     app.view("month")
     page.evaluate("window.scrollTo(0, 1e6)")
@@ -898,7 +903,7 @@ def test_projects_pay(new_app, server):
     amounts = lambda: {h["id"]: h["bonus"]["2026-12"]["amount"] for h in app.stored()["habits"] if h.get("bonus")}
     month = lambda: app.earned()[-1]
     app.view("month")
-    page.fill("[name=total]", "50")
+    app.type_total("50")
     app.click("[data-wt=o1][data-v='4']", "[data-wt=h1][data-v='4']")
     app.commit()
     assert amounts() == {"h1": 20, "o1": 20, "o2": 10}  # a project finished earlier takes no part
@@ -1051,6 +1056,30 @@ def test_nothing_moves_between_days_views_and_tabs(new_app, server):
     for step in ["[data-v=week]", "[data-v=projects]", "[data-v=all]", "[data-go='-1']", "[data-a=unlock]", "[data-a=lock]", "[data-a=today]", "[data-tab=month]", "[data-mo='1']"]:
         app.click(step)
         assert places() == today, step
+
+
+def test_plan_values_are_edited_in_place(new_app, server):
+    app = new_app(json.dumps(plan([], **bonus(50, pct=90))), now="2026-12-23T12:00:00")
+    page = app.page
+    app.view("month")
+    total = page.locator("[name=total]")
+    assert page.locator("h1").inner_text() == "Plan" and total.input_value() == "$50.00" and not total.is_editable()
+    page.add_style_tag(content="*{caret-color:transparent!important}")
+    row = page.locator(".set").first.bounding_box()
+    clip = {**row, "width": row["width"] - 20}
+    page.mouse.move(0, 0)
+    before = page.screenshot(clip=clip)
+    page.mouse.click(row["x"] + 30, row["y"] + 30)
+    page.mouse.move(0, 0)
+    assert total.is_editable() and page.screenshot(clip=clip) == before  # no box, no movement
+    page.keyboard.press("Backspace")
+    page.keyboard.press("Backspace")
+    page.keyboard.type("75")
+    assert total.input_value() == "$75.00" and app.stored()["drafts"]["2026-12"]["amount"] == 75
+    page.click("[data-pick=plan][data-v=ideas]")  # the tap that ends typing still counts
+    assert not total.is_editable() and page.locator("[data-pick=plan][data-v=ideas]").get_attribute("aria-pressed") == "true"
+    right = page.evaluate("[...document.querySelectorAll('.set .ed svg')].map(x => x.getBoundingClientRect().right)")
+    assert len(right) == 2 and right[0] == right[1]
 
 
 def test_due_soon(new_app, server):
@@ -1461,16 +1490,16 @@ def test_preferred_name(new_app, server):
     app = new_app(json.dumps(sample_state()))
     app.click("[data-tab=settings]")
     assert not app.page.locator("[name=me]").is_editable()  # a pencil opens the field
-    app.click("[data-a=rename]")
+    app.click("[data-field=me]")
     app.page.fill("[name=me]", " <b>Sam</b> ")
     assert app.stored()["me"] == "<b>Sam</b>"
     app.click("[data-tab=today]", "[data-t=h1]", "[data-t=h2]")
     assert app.page.locator("#ask p").first.inner_text() == "Nice work, <b>Sam</b>."
     app.click("[data-tab=settings]")
     assert app.page.input_value("[name=me]") == "<b>Sam</b>"
-    app.click("[data-a=rename]", "[data-a=named]")
+    app.click("[data-field=me]", "[data-a=typed]")
     assert not app.page.locator("[name=me]").is_editable()
-    app.click("[data-a=rename]")
+    app.click("[data-field=me]")
     app.page.fill("[name=me]", " ")
     app.page.press("[name=me]", "Enter")
     assert not app.page.locator("[name=me]").is_editable()

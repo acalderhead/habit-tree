@@ -39,7 +39,7 @@ h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .day>:disabled{opacity:.3}.day .back:disabled{visibility:hidden}
 .flip svg{transform:scaleX(-1)}
 @container(max-width:348px){.day .d{font-size:15px}}
-/* two rows of the same height on Punch Card and Monthly Plan */
+/* two rows of the same height on Punch Card and Plan */
 .mt{height:67px;padding-top:9px}
 .mh{display:flex;align-items:baseline;gap:5px;white-space:nowrap;color:var(--mute);font-size:15px}
 .mh b{font-size:22px;line-height:1.3;color:var(--ink)}
@@ -54,14 +54,10 @@ h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .win .bar i::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgb(255 255 255/.85),transparent);animation:shine .9s .15s ease-out 2}
 .win .seg i::after{animation-duration:.35s;animation-delay:calc(.15s + var(--i)*.6s);animation-iteration-count:1}
 @keyframes shine{to{transform:translateX(100%)}}
-/* what can be typed or chosen is in a box */
-.set{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);padding:0}
-.box{position:relative;display:flex;align-items:center;gap:5px;height:44px;padding:0 10px;border:1px solid var(--mute)}
-.box:focus-within{outline:2px solid var(--blue);outline-offset:-1px}
-.box b,.box input{font-size:22px;font-weight:700}
-.box input{width:92px;height:42px;outline:0}
-.box svg{width:16px;height:16px;color:var(--mute)}
-.box select{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+/* a value to type or choose, at the right of its label */
+.set{position:relative;display:flex;align-items:center;justify-content:space-between;gap:var(--s2);padding:0;white-space:nowrap}
+.set select{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.set:has(select:focus-visible){outline:2px solid var(--blue)}
 /* a row of choices */
 .pick{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border:1px solid var(--ink);border-radius:23px;overflow:hidden;margin:var(--s2) 0 14px;font-size:15px}
 .pick button{min-height:44px;text-align:center;white-space:nowrap}
@@ -162,9 +158,9 @@ h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ed svg{flex:none;width:18px;height:18px}.ed button{display:grid;place-items:center end;width:18px;height:44px}
 /* typed in place: no box, and the text stays where it was */
 .ed input{width:176px;height:44px;padding-bottom:2px;text-align:right;outline:0;caret-color:var(--blue)}
-.ed [data-a=named]{color:var(--blue)}
+.ed [data-a=typed]{color:var(--blue)}
 .ed input:read-only{pointer-events:none}
-.ed [data-a=rename]::after{content:"";position:absolute;inset:0} /* the whole row opens it */
+.ed [data-field]::after{content:"";position:absolute;inset:0} /* the whole row opens it */
 .how .lnk{margin-top:var(--s2)}.how a{color:var(--mute);text-decoration:underline;text-underline-offset:3px}
 .how>p+p{margin-top:var(--s2)}
 .mt .lk{min-height:28px}

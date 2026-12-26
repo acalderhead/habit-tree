@@ -4,10 +4,10 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 
 ## To settle in the redesign
 
-The new look is in the app on the `design-updates` branch, not on the live site. Punch Card is approved apart from the first item below and the goal popover. Settings is approved apart from its help pages and the erase question, both below. Monthly Plan works but is not approved yet.
+The new look is in the app on the `design-updates` branch, not on the live site. Punch Card is approved apart from the first item below and the goal popover. Settings is approved apart from its help pages and the erase question, both below. Plan works but is not approved yet.
 
-- **Sign off on individual items.** In both Punch Card and Monthly Plan. Not reviewed yet.
-- **Total and misses allowed.** Make them, and the way to set them, cleaner. They should not be bars. They only need the same heights as the bars in Punch Card, so nothing jumps when switching tabs.
+- **Sign off on individual items.** In both Punch Card and Plan. Not reviewed yet.
+- **Total and misses allowed.** Reworked: label at the left, value at the right with a pencil, edited in place like Settings. Not approved yet.
 - **How often, in the plan.** Show whether an item is daily, weekly, and so on. One option is a toggle between finance and details.
 - **Adding an idea.** Show how more cleanly.
 - **Moving an idea into a plan.** Show how.
@@ -16,13 +16,13 @@ The new look is in the app on the `design-updates` branch, not on the live site.
 - **Committing again.** Decide how to show it, if at all.
 - **How It Works and About.** Both are drafts. Review them once they are better written.
 - **The erase question.** Review its popover beside the app's other questions, such as archiving, importing, and marking a month as paid, so they all look and work alike.
-- **Anything else.** Look over Monthly Plan once more for what this list misses.
+- **Anything else.** Look over Plan once more for what this list misses.
 
 ## Open
 
 - **Guided tour.** On first use, a popover highlights one icon or card at a time and explains it. Build it near the end of the first final draft, once the other screens are done, since each change to a screen changes the tour. It needs a way to skip it and to replay it from Settings, under Help.
 - **Achievements page.** Collect milestones in one place, such as streaks, first steps from the guided tour (adding a first item, for example), and others still to be chosen. The goal popover already shows streaks and totals, so the page could keep a record of those moments.
-- **Retire or rethink suggestions.** When a habit has met its goal three months in a row, suggest retiring it. When one is missed consistently, suggest a new approach to the goal. The next month's draft, in Monthly Plan, is the natural place for both. Undecided: how many misses count as consistent.
+- **Retire or rethink suggestions.** When a habit has met its goal three months in a row, suggest retiring it. When one is missed consistently, suggest a new approach to the goal. The next month's draft, in Plan, is the natural place for both. Undecided: how many misses count as consistent.
 - **Easter egg.** Hide a small surprise in the app. What it is and how to find it are still to be decided.
 - **Settle on releases.** Once the design settles, move to numbered versions, with one branch per change and a short list of what changed. Work already happens on its own branch, and the live site changes only on request. The version number today is internal and shows only in About.
 - **Set an amount by hand.** Type what one item can pay in a month, in place of the amount its weight gives it. Undecided: whether the other items share what is left, so the month still adds up to its total, or the total changes.

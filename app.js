@@ -1,6 +1,6 @@
 /* Habit Investor: all data lives in this browser's localStorage under one key. */
 (() => {
-const KEY = "habitTree.v1", VERSION = 27; /* the same number as in sw.js */
+const KEY = "habitTree.v1", VERSION = 28; /* the same number as in sw.js */
 const $ = s => document.querySelector(s);
 const app = $("#app"), sheet = $("#sheet"), scrim = $("#scrim"), dialog = $("#ask");
 const framed = self !== top; /* a claude.ai preview blocks browser dialogs, and saves files its own way */
@@ -534,7 +534,12 @@ const punchTab = () => {
   ${unplanned ? `<div class="none ask"><p>${monthName(month)} has no plan yet. ${finance() ? firstPlan() === "9999-99" && hasMoney() ? "Commit to one to fix its amounts." : "Punch as usual. It earns once you commit." : "Commit to what you will work on."}</p><button class="btn p" type="button" data-a="plan" data-m="${month}">Plan ${monthName(month)}</button></div>` : ""}`;
 };
 
-/* ---------- Monthly Plan: where a month is set up and committed to ---------- */
+/* Text sits in a locked field with a pencil, so unlocking it moves nothing. A check, Enter, or any other tap locks it again. */
+let typing = "";
+const field = (name, value, label, more = "") => { const on = typing === name; return `<span class="ed"><input name="${name}" value="${esc(value)}" aria-label="${label}" autocomplete="off" ${more} ${on ? "" : `readonly tabindex="-1"`}><button type="button" ${on ? `data-a="typed" aria-label="Done"` : `data-field="${name}" aria-label="Edit ${label}"`}>${on ? CHECK : PENCIL}</button></span>`; };
+/* an amount is changed from its dollars, so the cursor starts before the cents */
+const typeIn = name => { typing = name; render(); const x = $(`[name=${name}]`), at = /\.\d\d$/.test(x.value) ? x.value.length - 3 : x.value.length; x.focus(); x.setSelectionRange(at, at); };
+/* ---------- Plan: where a month is set up and committed to ---------- */
 let planView = "month";
 const weightText = parts => `${weightIn(parts)}×${isBoosted(parts) ? ", boosted" : ""}`;
 /* a finished month: what was in it, and what each item earned */
@@ -572,12 +577,14 @@ const planFoot = x => {
   return `${money_ ? line(money_) : ""}<div class="fl"><span>${note}</span>${ok ? `<button type="button" class="lk" data-a="discard">Undo Changes</button>` : ""}</div><button class="btn p" type="button" data-a="commit">${ok ? "Commit Changes" : `Commit to ${monthName(m)}`}</button>`;
 };
 const planData = () => planOpen(planMonth) ? draftOf(planMonth) : pastOf(planMonth);
+/* a label at the left and its value at the right, as tall as a bar in Punch Card */
+const set = (label, note, value) => `<div class="mt set"><span class="nm">${label}${note ? `<small>${note}</small>` : ""}</span>${value}</div>`;
 const planningTab = () => {
   const now = thisMonth(), first = firstDay().slice(0, 7), last = nextMonth(); if (!planMonth || planMonth < first || planMonth > last) planMonth = now;
-  const m = planMonth, x = planData(), can = planOpen(m), days = daysIn(m + "-01"), miss = days - Math.round(days * (100 - x.tolerance) / 100), missed_ = `<b>${x.tolerance}%</b> <span>${miss} of ${days} days</span>`, got = can ? 0 : cents(earnedIn(m));
+  const m = planMonth, x = planData(), can = planOpen(m), days = daysIn(m + "-01"), miss = days - Math.round(days * (100 - x.tolerance) / 100), got = can ? 0 : cents(earnedIn(m));
   return `${arrows("data-mo", ["Month before", m > first], ["Month after", m < last], `<button type="button" class="d" data-a="months" aria-label="${fmt(m + "-01", { month: "long", year: "numeric" })}. Choose a month"><b>${fmt(m + "-01", { month: "long", year: "numeric" })}</b>${DOWN}</button>`, `<button type="button" class="back${m > now ? " flip" : ""}" data-pm="${now}" aria-label="Back to this month" ${m === now ? "disabled" : ""}>${TO_NOW}</button>`)}
-  ${finance() ? can ? `<label class="mt set"><span class="box"><b>$</b><input name="total" type="text" inputmode="decimal" value="${x.amount ? x.amount.toFixed(2) : ""}" placeholder="0.00" autocomplete="off" aria-label="Total for ${monthName(m)}">${PENCIL}</span><span class="side">Total for ${monthName(m)}</span></label>` : `<div class="mt set"><span class="mh"><b>${money(got)}</b><span>of ${money(x.amount)}</span></span><span class="side">Earned in ${monthName(m)}</span></div>` : ""}
-  ${can ? `<label class="mt set"><span class="box mh">${missed_}${DOWN}<select name="tolerance" aria-label="Misses allowed">${[...new Set([0, 5, 10, 15, 20, x.tolerance])].sort((a, b) => a - b).map(n => `<option value="${n}" ${n === x.tolerance ? "selected" : ""}>${n ? `${n}%` : "None"}</option>`).join("")}</select></span><span class="side">Misses Allowed</span></label>` : `<div class="mt set"><span class="mh">${missed_}</span><span class="side">Misses Allowed</span></div>`}
+  ${finance() ? set(can ? `Total for ${monthName(m)}` : `Earned in ${monthName(m)}`, "", can ? field("total", x.amount ? money(x.amount) : "", `Total for ${monthName(m)}`, `inputmode="decimal" placeholder="$0.00"`) : `<span>${money(got)} <span class="m">of ${money(x.amount)}</span></span>`) : ""}
+  ${set("Misses Allowed", `${miss} of ${days} days`, can ? `<span class="ed"><span>${x.tolerance}%</span>${PENCIL}<select name="tolerance" aria-label="Misses allowed">${[...new Set([0, 5, 10, 15, 20, x.tolerance])].sort((a, b) => a - b).map(n => `<option value="${n}" ${n === x.tolerance ? "selected" : ""}>${n ? `${n}%` : "None"}</option>`).join("")}</select></span>` : `<span>${x.tolerance}%</span>`)}
   ${pick("plan", "Show", [["month", "Plan"], ["ideas", "Ideas"]], planView)}<div id="plist">${planList(x)}</div>`;
 };
 /* while the total is being typed, everything around the field follows it */
@@ -604,11 +611,9 @@ const markUse = action => pref(`last-${action}`, today());
 const lastUse = action => { const k = pref(`last-${action}`); return k ? short(k) : ""; };
 /* a section looks like a group in Punch Card, with lines down to its rows */
 const section = (name, rows) => `<div class="tree"><div class="g"><h2>${name}</h2></div>${Array.isArray(rows) ? `<div class="kids">${rows.filter(Boolean).join("")}</div>` : rows}</div>`;
-/* Text sits in a locked field with a pencil, so unlocking it moves nothing. A check, Enter, or any other tap locks it again. */
-let naming = false;
 const settingsTab = () => {
   const old = undoable();
-  return section("You", [`<div class="r two"><span>Preferred Name</span><span class="ed"><input name="me" maxlength="${NAME_MAX}" value="${esc(S.me || "")}" aria-label="Preferred Name" autocomplete="off" enterkeyhint="done" ${naming ? "" : `readonly tabindex="-1"`}><button type="button" data-a="${naming ? "named" : "rename"}" aria-label="${naming ? "Done" : "Edit Preferred Name"}">${naming ? CHECK : PENCIL}</button></span></div>`])
+  return section("You", [`<div class="r two"><span>Preferred Name</span>${field("me", S.me || "", "Preferred Name", `maxlength="${NAME_MAX}" enterkeyhint="done"`)}</div>`])
     + section("Plan", [flip("finance", "Finance Mode", finance(), "Off hides every dollar amount. Nothing is deleted.")])
     + section("Appearance", pick("theme", "Appearance", [["light", "Light"], ["dark", "Dark"], ["auto", "Match Device"]], pref("theme") || "auto"))
     + section("Notifications", [...reminders().map(([id, label]) => flip(id, label, reminds(id))), flip("cheer", "Celebrations", cheers(), "Completing a day or month shows a message.")])
@@ -635,7 +640,7 @@ const guidePage = () => {
   ${part("Daily, Weekly, and Projects", "A daily habit is due every day. A weekly one counts once, on any day of the week. A project is done one task at a time. An orange underline means something is due soon.")}
   ${part("Marks", "Small marks show the days or weeks before. Filled is done, and empty is a miss. The color turns orange after one miss and red after two in a row.")}
   ${part("Fix an Earlier Day", "Go back to the day and tap the pencil. Tap the check when you're finished.")}
-  ${part("Plan a Month", "In Monthly Plan, choose what to work on, then commit. Nothing changes until you do. Ideas holds what you want to start later.")}
+  ${part("Plan a Month", "In Plan, choose what to work on, then commit. Nothing changes until you do. Ideas holds what you want to start later.")}
   ${finance() ? `${part("Weights and Boosts", "Set a total for the month, then give each item a weight of 1×, 2×, or 4×. More weight pays more. Up to two items a month can have a boost, which adds half again.")}${row("How Money Is Split", "how")}
   ${part("Pay Yourself", "Once a month's last week is over, mark the month as paid in Payouts. That locks it for good.")}` : ""}</div>`;
 };
@@ -646,7 +651,7 @@ const aboutPage = () => `<div class="how"><p>Habit Investor, version ${VERSION}<
 
 const TABS = { today: punchTab, month: planningTab, progress: progressTab, settings: settingsTab, guide: guidePage, about: aboutPage };
 const PAGES = { guide: "How It Works", about: "About" };
-/* the first button at the top right belongs to the screen: ? in Monthly Plan, and the pencil or lock on a past day */
+/* the first button at the top right belongs to the screen: ? in Plan, and the pencil or lock on a past day */
 const paintTool = () => {
   const b = $("#tool"), m = day.slice(0, 7), [a, label, svg] = PAGES[tab] ? ["back", "Close", X] : tab === "month" && finance() ? ["how", "How money is split", HOW] : tab !== "today" || day === today() ? [] : paidOn(m) ? ["paidday", `${monthName(m)} is paid and locked`, LOCK] : editable() ? ["lock", "Done editing", CHECK] : ["unlock", "Edit this day", PENCIL];
   $("#manage").hidden = tab !== "month";
@@ -711,7 +716,7 @@ const notesBlock = (h, write) => {
 };
 /* active this month, but not in the plan it was committed to */
 const planNote = h => { const m = thisMonth(); return day.slice(0, 7) === m && committed(m) && !(h.id in planOf(m).items) && candidates(m).includes(h) ? `<div class="sec"><p class="tip">Not in the ${monthName(m)} plan${finance() ? ", so it does not earn yet" : " yet"}.</p><button class="btn chk" type="button" data-a="addplan" data-id="${h.id}">Add to Plan</button></div>` : ""; };
-/* what an item can pay in the month on the Monthly Plan screen, and whether it is in */
+/* what an item can pay in the month on the Plan screen, and whether it is in */
 const planBlock = h => {
   const m = planMonth, can = planOpen(m), x = can ? draftOf(m) : pastOf(m), i = x.hs.indexOf(h), name = monthName(m), rows = [];
   if (i >= 0 && finance() && x.amounts[i]) {
@@ -856,7 +861,7 @@ const NEVER = "9999-12-31";
 /* new features. Someone starting out does not see these: to them everything is new. */
 const NEWS = [
   { id: "settings", title: "New: More in Settings", text: "Add your name, choose your reminders, undo an import, or export a spreadsheet.", act: "settings", label: "Open Settings" },
-  { id: "punch", title: "New: Punch Card and Monthly Plan", text: "Punch Card holds your holes for the day. Monthly Plan sets the month, with weights of 1×, 2×, and 4×, and keeps ideas for later. Light and dark moved to Settings.", act: "plan", label: "Open Monthly Plan" },
+  { id: "punch", title: "New: Punch Card and Plan", text: "Punch Card holds your holes for the day. Plan sets the month, with weights of 1×, 2×, and 4×, and keeps ideas for later. Light and dark moved to Settings.", act: "plan", label: "Open Plan" },
   { id: "weekday", title: "New: By Weekday", text: "See which days you miss most. The link is under Activity, in Dashboard.", act: "weekday", label: "Open" },
   { id: "payouts", title: "New: Payouts", text: "Check off each month once you have paid yourself.", act: "payouts", label: "Open", if: finance }
 ];
@@ -1021,7 +1026,8 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button,[data-day]"); if (!b) { if (e.target === scrim) close(); return; }
   const d = b.dataset;
   if (d.week) return readWeek(b);
-  if (naming) { naming = false; if (tab === "settings") render(); }
+  if (typing) { typing = ""; render(); }
+  if (d.field) return typeIn(d.field);
   toastBox.hidden = true;
   if (d.flip === "finance") return flipFinance(!finance());
   if (d.flip === "cheer") { pref("cheers", cheers() ? "off" : ""); return render(); }
@@ -1062,7 +1068,7 @@ document.addEventListener("click", e => {
   if (d.gedit) return formSheet("group", d.gedit);
   if (d.activate) return formSheet("habit", d.activate, true);
   if (d.pause) return pause(d.pause);
-  if (d.arch) { const kind = d.kind || "habit"; return ask(`Archive this ${kind}? Its history stays, and you can restore it from Manage, in Monthly Plan.`, "Archive", () => { sel = {}; setArch(d.arch, kind, true); manageSheet(); }); }
+  if (d.arch) { const kind = d.kind || "habit"; return ask(`Archive this ${kind}? Its history stays, and you can restore it from Manage, in Plan.`, "Archive", () => { sel = {}; setArch(d.arch, kind, true); manageSheet(); }); }
   if (d.unarch) { setArch(d.unarch, d.kind || "habit", false); const h = S.habits.find(x => x.id === d.unarch); if (h) { const g = S.groups.find(x => x.id === h.groupId); if (g && g.archived) setArch(g.id, "group", false); }
     const g = S.groups.find(x => x.id === (h ? h.groupId : d.unarch)), p = g && parentOf(g); if (p && p.archived) setArch(p.id, "group", false); return manageSheet(); }
   switch (d.a) {
@@ -1076,8 +1082,7 @@ document.addEventListener("click", e => {
     case "addplan": planMonth = thisMonth(); stage(planMonth, d.id); planView = "month"; goTab("month"); return toast("Added to the draft. Commit to keep it.");
     case "months": return monthsSheet(+planMonth.slice(0, 4));
     case "how": planMonth = planMonth || thisMonth(); return howSheet();
-    case "rename": naming = true; render(); { const x = $("[name=me]"); x.focus(); return x.setSelectionRange(x.value.length, x.value.length); }
-    case "named": return;
+    case "typed": return;
     case "guide": return openPage("guide");
     case "about": return openPage("about");
     case "back": return closePage();
@@ -1087,7 +1092,7 @@ document.addEventListener("click", e => {
     case "discard": dropDraft(planMonth); save(); return render();
     case "commit": {
       const x = draftOf(planMonth); if (!x.hs.length) return toast("Put at least one item in first.");
-      if (finance() && !x.amount) { toast("Set a total first."); return $("[name=total]").focus(); }
+      if (finance() && !x.amount) { toast("Set a total first."); return typeIn("total"); }
       commit(planMonth); save(); return render();
     }
     case "progress": dialog.close(); return goTab("progress");
@@ -1141,7 +1146,7 @@ document.addEventListener("input", e => {
 sheet.addEventListener("invalid", e => { const d = e.target.closest("details"); if (d) d.open = true; }, true);
 document.addEventListener("change", e => {
   if (e.target.name === "note") { draft = null; return; } /* already saved */
-  if (e.target.name === "total") { const x = planData(); e.target.value = x.amount ? x.amount.toFixed(2) : ""; return; } /* not redrawn, so the tap that ends the typing still lands */
+  if (e.target.name === "total") { const x = planData(); e.target.value = x.amount ? money(x.amount) : ""; return; } /* not redrawn, so the tap that ends the typing still lands */
   if (e.target.name === "tolerance") { setDraft(planMonth, { tolerance: +e.target.value }); return render(); }
   if (e.target.name === "cadence") { $("#f").dataset.kind = e.target.value === "okr" ? "okr" : "kpi"; return; }
   if (e.target.name === "groupId") { const on = e.target.value === "new", box = $("#newgroup"); box.hidden = !on; box.querySelector("input").required = on; if (on) box.querySelector("input").focus(); return; }
@@ -1196,7 +1201,7 @@ document.addEventListener("submit", e => {
   if (kind === "group" || back === "manage") manageSheet(); else select(sel.type, sel.id);
 });
 document.addEventListener("keydown", e => {
-  if (naming && e.target.name === "me" && ["Enter", "Escape"].includes(e.key)) { e.preventDefault(); naming = false; render(); return $("[data-a=rename]").focus(); }
+  if (typing && e.target.name === typing && ["Enter", "Escape"].includes(e.key)) { const was = typing; e.preventDefault(); typing = ""; render(); return $(`[data-field=${was}]`).focus(); }
   if (e.key !== "Escape" || dialog.open) return; if (!sheet.hidden) close(); else if (PAGES[tab]) closePage(); });
 /* move to the new day at midnight, or on return to the app. A note being typed keeps its day open. */
 const newDay = () => {
