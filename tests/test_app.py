@@ -1126,6 +1126,61 @@ def test_how_often_sits_under_each_name(new_app, server):
     app.click("[data-tab=settings]", "[data-flip=finance]", "[data-tab=month]", "[data-pick=plan][data-v=month]")
     assert len(often()) == 5
 
+def test_a_weight_of_zero_only_tracks(new_app, server):
+    state = plan(december(20), **bonus(50))
+    base = state["habits"][0]
+    state["habits"] += [{**base, "id": k, "name": k, "bonus": {}, **more} for k, more in [("h2", {}), ("h3", {}), ("w1", {"cadence": "weekly"})]]
+    app = new_app(json.dumps(state), now="2026-12-21T12:00:00")
+    page = app.page
+    app.view("month")
+    app.type_total("90")
+    app.click("[data-wt=h2][data-v='0']", "[data-wt=w1][data-v='0']")
+    amounts = lambda: {x: page.locator(f"[data-amt={x}]").inner_text() for x in ("h1", "h2", "h3", "w1")}
+    assert amounts() == {"h1": "$45.00", "h2": "", "h3": "$45.00", "w1": ""}  # the total is shared by the rest
+    assert page.locator("[data-wt=h2][data-v=boost]").is_disabled()
+    app.commit()
+    stored = app.stored()
+    assert stored["plans"]["2026-12"]["items"] == {"h1": 2, "h2": 0, "h3": 2, "w1": 0} and stored["habits"][1]["priority"] == 0
+    assert app.earned()[0] == "0 of 2 Done"
+    app.view("day")
+    seg = lambda: page.locator(".mt .seg").first.locator("i").evaluate_all("x => x.map(i => i.className)")
+    assert seg() == ["", "", "x"]
+    app.click("#today [data-t=h2]")  # it fills on its own, out of order
+    assert seg() == ["", "", "x f"] and app.earned()[0] == "0 of 2 Done" and page.locator("#ask").is_hidden()
+    hole = lambda x: page.locator(f"#today [data-t={x}] .bx").evaluate("x => getComputedStyle(x).backgroundColor")
+    app.click("#today [data-t=h1]")
+    assert hole("h2") == "rgb(17, 17, 17)" and hole("h1") == "rgb(23, 70, 209)"
+    assert app.stored()["log"]["2026-12-21"] == ["h2", "h1"]
+    app.click("#today [data-t=h2]", "#today [data-t=h3]")  # the day is complete without it
+    assert "Today Complete" in page.locator("#ask").inner_text() and "All 2 daily habits" in page.locator("#ask").inner_text()
+    app.view("week")
+    app.click("#today [data-t=w1]")
+    assert " ".join(page.locator(".mt").first.inner_text().split()) == "1 of 1 Tracked"
+    app.view("month")
+    assert page.locator("[data-wt=h2][aria-pressed=true]").get_attribute("data-v") == "0"
+    app.click("[data-mo='1']")
+    assert page.locator("[data-wt=h2][aria-pressed=true]").get_attribute("data-v") == "0"  # carried over
+    app.click("[data-a=how]")
+    assert "tracks an item without paying" in page.locator("#sheet").inner_text() and "NaN" not in page.locator("#sheet").inner_text()
+    app.click("[data-a=close]", "[data-tab=settings]", "[data-flip=finance]", "[data-tab=today]", "[data-pick=view][data-v=day]")
+    assert seg() == ["f", "f", ""] and app.earned()[0] == "2 of 3 Done"  # weights do not apply without money
+
+
+def test_a_plan_can_be_all_zero(new_app, server):
+    app = new_app(json.dumps(plan(december(3), **bonus(50))), now="2026-12-21T12:00:00")
+    app.view("month")
+    app.click("[data-wt=h1][data-v='0']")
+    app.commit(50)
+    app.click("[data-a=how]")
+    assert "NaN" not in app.page.locator("body").inner_text() and app.stored()["habits"][0]["bonus"]["2026-12"]["amount"] == 0
+
+
+def test_lines_meet_the_names(new_app, server):
+    app = new_app(json.dumps(plan([], **bonus(50))), now="2026-12-21T12:00:00")
+    app.view("month")
+    tick, name = app.page.evaluate("(() => { const n = document.querySelector('#plist .kids .nm'), r = document.createRange(); r.selectNodeContents(n.firstChild); const t = getComputedStyle(n.closest('.r'), '::before'), b = r.getBoundingClientRect(); return [n.closest('.r').getBoundingClientRect().top + parseFloat(t.top) + parseFloat(t.height), b.top + b.height / 2] })()")
+    assert abs(tick - name) <= 1.5, (tick, name)
+
 def test_misses_menu(new_app, server):
     app = new_app(json.dumps(plan(december(20), **bonus(50))), now="2026-12-23T12:00:00", width=360)
     page = app.page

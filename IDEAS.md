@@ -4,16 +4,15 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 
 ## To settle in the redesign
 
-The new look is in the app on the `design-updates` branch, not on the live site. Punch Card is approved apart from the first item below and the goal popover. Settings is approved apart from its help pages and the erase question, both below. In Plan, the total and misses are approved, and the rest is below.
+The new look is in the app on the `design-updates` branch, not on the live site. Punch Card is approved apart from the first item below and the goal popover. Settings is approved apart from its help pages and the erase question, both below. In Plan, the total, the misses, and how often are approved, and the rest is below.
 
 The order from here: finish Plan, review the Dashboard, review the icons along the top and what each opens, update How It Works and About, brainstorm more ideas, build the ones that help or are easy, set up sign-in and storage, then go live.
 
 - **Sign off on individual items.** In both Punch Card and Plan. Not reviewed yet.
-- **How often, in the plan.** Now under each name, in Plan and in Ideas. Not approved yet.
 - **Adding and editing.** One design for both an idea and an item in the plan. Show it more cleanly.
 - **Moving an idea into a plan.** Show how.
 - **Changing the current month.** Decide which edits are allowed and what they do to the commitment, including whether items can join or leave during the month.
-- **Committing again.** Decide how to show it, if at all.
+- **Committing to a month.** Iron out the whole flow: what a commitment locks, what the button and its bar say, how to commit again after a change, and whether that needs to be shown at all.
 - **How It Works and About.** Both are drafts. Review them once they are better written.
 - **The erase question.** Review its popover beside the app's other questions, such as archiving, importing, and marking a month as paid, so they all look and work alike.
 - **Anything else.** Look over Plan once more for what this list misses.
@@ -25,8 +24,7 @@ The order from here: finish Plan, review the Dashboard, review the icons along t
 - **Retire or rethink suggestions.** When a habit has met its goal three months in a row, suggest retiring it. When one is missed consistently, suggest a new approach to the goal. The next month's draft, in Plan, is the natural place for both. Undecided: how many misses count as consistent.
 - **Easter egg.** Hide a small surprise in the app. What it is and how to find it are still to be decided.
 - **Settle on releases.** Once the design settles, move to numbered versions, with one branch per change and a short list of what changed. Work already happens on its own branch, and the live site changes only on request. The version number today is internal and shows only in About.
-- **A 0× weight.** Track an item in the plan without tying it to a payout. It takes no share of the total, so the other amounts stay the same. Its Pays column stays blank. It is not needed to complete a day. Its segment in the daily bar has its own color, to show it is separate, and it is the one exception to segments filling from left to right. Undecided: the color, and whether the "2 of 6" count leaves these items out.
-- **Start tracking partway through a month.** Add something new to a month already committed to, at 0×, so tracking starts right away and the commitment stays as it was. Today a new item can be checked off at once, but it sits outside the plan until it is added and the month is committed again. Its weight can be raised only from the next month, so the other items keep the amounts committed to. Needs the 0× weight, and answers part of "Changing the current month" above.
+- **Start tracking partway through a month.** Add something new to a month already committed to, at 0×, so tracking starts right away and the commitment stays as it was. Today a new item can be checked off at once, but it sits outside the plan until it is added and the month is committed again. Its weight can be raised only from the next month, so the other items keep the amounts committed to. The 0× weight it needs is built. Settle it with "Changing the current month" above.
 - **Set an amount by hand.** Type what one item can pay in a month, in place of the amount its weight gives it. Undecided: whether the other items share what is left, so the month still adds up to its total, or the total changes.
 - **Redesign the goal popover.** Rework what appears when everything is checked off. Wait until the app is nearly finished, when it is clearer which figures matter.
 - **Typography recap.** Review every type style and size in the app, then cut and even them out.
