@@ -1137,7 +1137,7 @@ def test_a_weight_of_zero_only_tracks(new_app, server):
     app.click("[data-wt=h2][data-v='0']", "[data-wt=w1][data-v='0']")
     amounts = lambda: {x: page.locator(f"[data-amt={x}]").inner_text() for x in ("h1", "h2", "h3", "w1")}
     assert amounts() == {"h1": "$45.00", "h2": "", "h3": "$45.00", "w1": ""}  # the total is shared by the rest
-    assert page.locator("[data-wt=h2][data-v=boost]").is_disabled()
+    assert page.locator("[data-wt=h2][data-v=boost]").count() == 0 and page.locator("[data-wt=h1][data-v=boost]").count() == 1
     app.commit()
     stored = app.stored()
     assert stored["plans"]["2026-12"]["items"] == {"h1": 2, "h2": 0, "h3": 2, "w1": 0} and stored["habits"][1]["priority"] == 0
@@ -1149,7 +1149,7 @@ def test_a_weight_of_zero_only_tracks(new_app, server):
     assert seg() == ["", "", "x f"] and app.earned()[0] == "0 of 2 Done" and page.locator("#ask").is_hidden()
     hole = lambda x: page.locator(f"#today [data-t={x}] .bx").evaluate("x => getComputedStyle(x).backgroundColor")
     app.click("#today [data-t=h1]")
-    assert hole("h2") == "rgb(17, 17, 17)" and hole("h1") == "rgb(23, 70, 209)"
+    assert hole("h2") == "rgb(131, 120, 224)" and hole("h1") == "rgb(23, 70, 209)"
     assert app.stored()["log"]["2026-12-21"] == ["h2", "h1"]
     app.click("#today [data-t=h2]", "#today [data-t=h3]")  # the day is complete without it
     assert "Today Complete" in page.locator("#ask").inner_text() and "All 2 daily habits" in page.locator("#ask").inner_text()

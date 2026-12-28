@@ -1,6 +1,6 @@
 /* Habit Investor: all data lives in this browser's localStorage under one key. */
 (() => {
-const KEY = "habitTree.v1", VERSION = 33; /* the same number as in sw.js */
+const KEY = "habitTree.v1", VERSION = 34; /* the same number as in sw.js */
 const $ = s => document.querySelector(s);
 const app = $("#app"), sheet = $("#sheet"), scrim = $("#scrim"), dialog = $("#ask");
 const framed = self !== top; /* a claude.ai preview blocks browser dialogs, and saves files its own way */
@@ -571,7 +571,7 @@ const planList = x => {
     return hs.length ? `<div class="tb ideas"><div class="r cols"><span></span><span>In ${name}</span></div>${trees(hs, ideaRow(x))}</div>` : `<div class="none"><b>${can ? "No Ideas Yet" : `${name} Is Over`}</b><p>${can ? "Save a habit or project here for later." : "Ideas go into this month or the next."}</p>${can ? NEW_BTN : ""}</div>`;
   }
   const row = h => { const parts = x.parts[i(h)], amount = x.amounts[i(h)], off = can ? "" : "disabled", label = esc(h.name);
-    return `<div class="r">${planName(h)}${pay ? `${CHOICES.map(w => `<button type="button" class="wt" data-wt="${h.id}" data-v="${w}" ${off} aria-pressed="${parts !== null && weightIn(parts) === w}" aria-label="${label}, weight ${w}"></button>`).join("")}<button type="button" class="wt bo" data-wt="${h.id}" data-v="boost" ${parts ? off : "disabled"} aria-pressed="${!!parts && isBoosted(parts)}" aria-label="Boost ${label}"></button><span class="amt" data-amt="${h.id}">${parts !== 0 && (x.amount || !can) ? money(amount) : ""}</span>` : ""}</div>`; };
+    return `<div class="r">${planName(h)}${pay ? `${CHOICES.map(w => `<button type="button" class="wt" data-wt="${h.id}" data-v="${w}" ${off} aria-pressed="${parts !== null && weightIn(parts) === w}" aria-label="${label}, weight ${w}"></button>`).join("")}${parts === 0 ? "<i></i>" : `<button type="button" class="wt bo" data-wt="${h.id}" data-v="boost" ${off} aria-pressed="${!!parts && isBoosted(parts)}" aria-label="Boost ${label}"></button>`}<span class="amt" data-amt="${h.id}">${parts !== 0 && (x.amount || !can) ? money(amount) : ""}</span>` : ""}</div>`; };
   const side = hs => pay && (x.amount || !can) ? `<span class="m n">${money(hs.reduce((t, h) => t + x.amounts[i(h)], 0))}</span>` : "";
   return `${x.hs.length ? `<div class="tb ${pay ? "weights" : "plain"}${can ? "" : " shut"}" style="--aw:${fitAmounts(x.amounts)}px"><div class="r cols">${pay ? `<span>Weight</span>${CHOICES.map(w => `<i>${w}×</i>`).join("")}<i class="bo">Boost</i><span>${can ? "Up To" : "Earned"}</span>` : "<span>In This Plan</span>"}</div>${trees(x.hs, row, side)}</div>`
     : `<div class="none"><b>Nothing in ${name}${can ? " Yet" : ""}</b>${can ? `<p>Open Ideas to put something in, or add something new.</p>${NEW_BTN}` : ""}</div>`}
