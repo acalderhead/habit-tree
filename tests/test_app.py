@@ -807,6 +807,8 @@ def test_new_item_goes_where_it_is_put(new_app, server):
     app = new_app(json.dumps(plan([])), now="2026-12-21T12:00:00")
     page = app.page
 
+    names = lambda: [tuple(x.split("\n")) for x in page.locator("#plist .nm").all_inner_texts()]  # each with how often under it
+
     def new(name, to=None):
         app.new_item()
         page.fill("[name=name]", name)
@@ -820,11 +822,11 @@ def test_new_item_goes_where_it_is_put(new_app, server):
     assert new("Someday", "ideas") == "now" and app.stored()["habits"][1]["spans"] == []
     app.view("month")
     app.click("[data-pick=plan][data-v=ideas]")
-    assert page.locator("#plist .nm").all_inner_texts() == ["Someday"]
+    assert names() == [("Someday", "Daily")]
     assert new("Another") == "ideas"
     app.click("[data-mo='1']", "[data-pick=plan][data-v=month]")
     assert new("Soon") == "next"
-    assert page.locator("#plist .nm").all_inner_texts() == ["Walk", "Soon"] and app.stored()["habits"][3]["spans"] == []
+    assert names() == [("Walk", "Daily"), ("Soon", "Daily")] and app.stored()["habits"][3]["spans"] == []
     app.new_item()
     page.locator("[name=name]").press_sequentially("A name that is far too long")
     assert len(page.locator("[name=name]").input_value()) <= 24 and page.locator(".left").first.inner_text() == "0 characters left"
@@ -848,7 +850,14 @@ def test_tabs(new_app, server):
     page = app.page
     box = lambda item: page.locator(item).bounding_box()
     assert box(".tabs")["y"] + box(".tabs")["height"] == 812  # along the bottom of a phone
-    assert [page.get_by_role("button", name=n, exact=True).locator("svg").count() for n in ("Punch Card", "Plan", "Dashboard", "Settings")] == [1] * 4  # icons keep their names
+    assert [page.get_by_role("button", name=n, exact=True).locator("svg").count() for n in ("Punch Card", "Plan", "Dashboard", "Settings")] == [1] * 4
+    for width in (320, 391):  # each name fits under its icon, and the pair is centered in the tab
+        page.set_viewport_size({"width": width, "height": 812})
+        for tab in page.locator(".tabs button").all():
+            whole, icon, name = tab.bounding_box(), tab.locator("svg").bounding_box(), tab.locator("span").bounding_box()
+            assert whole["x"] < name["x"] and name["x"] + name["width"] < whole["x"] + whole["width"] and icon["y"] + icon["height"] <= name["y"]
+            assert abs((icon["y"] - whole["y"]) - (whole["y"] + whole["height"] - name["y"] - name["height"])) <= 1
+            assert abs((icon["x"] + icon["width"] / 2) - (whole["x"] + whole["width"] / 2)) <= 1
     titles = []
     for tab in ("today", "month", "progress", "settings"):
         app.view(tab)
@@ -1101,6 +1110,21 @@ def test_plan_values_are_edited_in_place(new_app, server):
     right = page.evaluate("[...document.querySelectorAll('.set .ed svg')].map(x => x.getBoundingClientRect().right)")
     assert len(right) == 3 and right[0] == right[2]  # the total, daily misses, weekly misses
 
+
+def test_how_often_sits_under_each_name(new_app, server):
+    state = plan([], **bonus(50))
+    base = state["habits"][0]
+    state["habits"] += [{**base, "id": k, "name": k, "bonus": {}, **more} for k, more in [("w1", {"cadence": "weekly"}), ("b1", {"cadence": "biweekly"}), ("m1", {"cadence": "monthly"}), ("p1", {"kind": "okr"}), ("i1", {"spans": []})]]
+    app = new_app(json.dumps(state), now="2026-12-21T12:00:00")
+    app.view("month")
+    often = lambda: app.page.locator("#plist .nm small").all_inner_texts()
+    assert sorted(often()) == ["Daily", "Every 2 Weeks", "Monthly", "Project", "Weekly"]
+    heights = app.page.evaluate("[...document.querySelectorAll('#plist .r:not(.cols)')].map(x => x.getBoundingClientRect().height)")
+    assert set(heights) == {44}, heights  # two lines take no more room than one
+    app.click("[data-pick=plan][data-v=ideas]")
+    assert often() == ["Daily"]
+    app.click("[data-tab=settings]", "[data-flip=finance]", "[data-tab=month]", "[data-pick=plan][data-v=month]")
+    assert len(often()) == 5
 
 def test_misses_menu(new_app, server):
     app = new_app(json.dumps(plan(december(20), **bonus(50))), now="2026-12-23T12:00:00", width=360)

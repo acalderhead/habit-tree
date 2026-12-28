@@ -1,6 +1,6 @@
 /* Habit Investor: all data lives in this browser's localStorage under one key. */
 (() => {
-const KEY = "habitTree.v1", VERSION = 31; /* the same number as in sw.js */
+const KEY = "habitTree.v1", VERSION = 32; /* the same number as in sw.js */
 const $ = s => document.querySelector(s);
 const app = $("#app"), sheet = $("#sheet"), scrim = $("#scrim"), dialog = $("#ask");
 const framed = self !== top; /* a claude.ai preview blocks browser dialogs, and saves files its own way */
@@ -554,20 +554,22 @@ const pastOf = m => {
 /* waiting to start: nothing running and nothing planned, and not finished */
 const isIdea = h => !h.archived && groupLive(h, today()) && !openSpan(h) && !(isOkr(h) && complete(h, today()));
 const freq = h => isOkr(h) ? "Project" : CADENCE[cadence(h)][0];
-const ideaRow = x => h => { const on = x.hs.includes(h); return `<div class="r"><button type="button" class="nm" data-h="${h.id}">${esc(h.name)}</button><span class="m">${freq(h)}</span><button type="button" class="mk" data-stage="${h.id}" aria-pressed="${on}" aria-label="${esc(h.name)} in ${monthName(x.m)}">${bx(on)}</button></div>`; };
+/* a name in the plan, with how often it is due under it */
+const planName = h => `<button type="button" class="nm" data-h="${h.id}">${esc(h.name)}<small>${freq(h)}</small></button>`;
+const ideaRow = x => h => { const on = x.hs.includes(h); return `<div class="r">${planName(h)}<button type="button" class="mk" data-stage="${h.id}" aria-pressed="${on}" aria-label="${esc(h.name)} in ${monthName(x.m)}">${bx(on)}</button></div>`; };
 const NEW_BTN = '<button class="btn p" type="button" data-a="newhabit">Add an Item</button>';
 const planList = x => {
   const can = planOpen(x.m), name = monthName(x.m), i = h => x.hs.indexOf(h), pay = finance();
   if (planView === "ideas") {
     const hs = S.habits.filter(h => can && plannable(h, x.m) && (isIdea(h) || x.out.includes(h.id)));
-    return hs.length ? `<div class="tb ideas"><div class="r cols"><span></span><span></span><span>In ${name}</span></div>${trees(hs, ideaRow(x))}</div>` : `<div class="none"><b>${can ? "No Ideas Yet" : `${name} Is Over`}</b><p>${can ? "Save a habit or project here for later." : "Ideas go into this month or the next."}</p>${can ? NEW_BTN : ""}</div>`;
+    return hs.length ? `<div class="tb ideas"><div class="r cols"><span></span><span>In ${name}</span></div>${trees(hs, ideaRow(x))}</div>` : `<div class="none"><b>${can ? "No Ideas Yet" : `${name} Is Over`}</b><p>${can ? "Save a habit or project here for later." : "Ideas go into this month or the next."}</p>${can ? NEW_BTN : ""}</div>`;
   }
   const row = h => { const parts = x.parts[i(h)], amount = x.amounts[i(h)], off = can ? "" : "disabled", label = esc(h.name);
-    return `<div class="r"><button type="button" class="nm" data-h="${h.id}">${label}</button>${pay ? `${WEIGHTS.map(w => `<button type="button" class="wt" data-wt="${h.id}" data-v="${w}" ${off} aria-pressed="${!!parts && weightIn(parts) === w}" aria-label="${label}, weight ${w}"></button>`).join("")}<button type="button" class="wt bo" data-wt="${h.id}" data-v="boost" ${off} aria-pressed="${!!parts && isBoosted(parts)}" aria-label="Boost ${label}"></button><span class="amt" data-amt="${h.id}">${x.amount || !can ? money(amount) : ""}</span>` : `<span class="m">${freq(h)}</span>`}</div>`; };
+    return `<div class="r">${planName(h)}${pay ? `${WEIGHTS.map(w => `<button type="button" class="wt" data-wt="${h.id}" data-v="${w}" ${off} aria-pressed="${!!parts && weightIn(parts) === w}" aria-label="${label}, weight ${w}"></button>`).join("")}<button type="button" class="wt bo" data-wt="${h.id}" data-v="boost" ${off} aria-pressed="${!!parts && isBoosted(parts)}" aria-label="Boost ${label}"></button><span class="amt" data-amt="${h.id}">${x.amount || !can ? money(amount) : ""}</span>` : ""}</div>`; };
   const side = hs => pay && (x.amount || !can) ? `<span class="m n">${money(hs.reduce((t, h) => t + x.amounts[i(h)], 0))}</span>` : "";
-  return `${x.hs.length ? `<div class="tb ${pay ? "weights" : "plain"}${can ? "" : " shut"}" style="--aw:${fitAmounts(x.amounts)}px"><div class="r cols">${pay ? `<span>Weight</span>${WEIGHTS.map(w => `<i>${w}×</i>`).join("")}<i class="bo">Boost</i><span>${can ? "Up To" : "Earned"}</span>` : "<span></span><span>How Often</span>"}</div>${trees(x.hs, row, side)}</div>`
+  return `${x.hs.length ? `<div class="tb ${pay ? "weights" : "plain"}${can ? "" : " shut"}" style="--aw:${fitAmounts(x.amounts)}px"><div class="r cols">${pay ? `<span>Weight</span>${WEIGHTS.map(w => `<i>${w}×</i>`).join("")}<i class="bo">Boost</i><span>${can ? "Up To" : "Earned"}</span>` : "<span>In This Plan</span>"}</div>${trees(x.hs, row, side)}</div>`
     : `<div class="none"><b>Nothing in ${name}${can ? " Yet" : ""}</b>${can ? `<p>Open Ideas to put something in, or add something new.</p>${NEW_BTN}` : ""}</div>`}
-  ${x.waiting.length ? `<div class="tb ideas wait"><div class="r cols"><span>Not in This Plan</span><span></span><span>In ${name}</span></div>${trees(x.waiting, ideaRow(x))}</div>` : ""}
+  ${x.waiting.length ? `<div class="tb ideas wait"><div class="r cols"><span>Not in This Plan</span><span>In ${name}</span></div>${trees(x.waiting, ideaRow(x))}</div>` : ""}
   ${pay && can && !x.amount ? `<p class="tip">Not using money? <button class="lk" type="button" data-pick="finance" data-v="off">Turn Off Finance Mode</button></p>` : ""}`;
 };
 /* what a commit would change, or when the month was settled */
@@ -663,7 +665,7 @@ const paintTool = () => {
 };
 const render = () => {
   paintBell(); paintTool();
-  document.querySelectorAll("[data-tab]").forEach(b => { if (b.dataset.tab === (PAGES[tab] ? "settings" : tab)) { b.setAttribute("aria-current", "page"); $("h1").textContent = PAGES[tab] || b.title; } else b.removeAttribute("aria-current"); });
+  document.querySelectorAll("[data-tab]").forEach(b => { if (b.dataset.tab === (PAGES[tab] ? "settings" : tab)) { b.setAttribute("aria-current", "page"); $("h1").textContent = PAGES[tab] || b.textContent.trim(); } else b.removeAttribute("aria-current"); });
   /* the page is drawn anew, so put the charts and the focus back where they were */
   const grid = $(".col .hms"), at = grid ? grid.scrollLeft : 0, was = document.activeElement, same = was && app.contains(was) && was.matches("button") ? [...was.attributes].filter(x => x.name.startsWith("data-")).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join("") : "";
   app.innerHTML = `<div class="col ${tab}">${TABS[tab]()}</div>`; paintFoot();

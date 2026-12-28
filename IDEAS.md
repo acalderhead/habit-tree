@@ -4,15 +4,15 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 
 ## To settle in the redesign
 
-The new look is in the app on the `design-updates` branch, not on the live site. Punch Card is approved apart from the first item below and the goal popover. Settings is approved apart from its help pages and the erase question, both below. Plan works but is not approved yet.
+The new look is in the app on the `design-updates` branch, not on the live site. Punch Card is approved apart from the first item below and the goal popover. Settings is approved apart from its help pages and the erase question, both below. In Plan, the total and misses are approved, and the rest is below.
+
+The order from here: finish Plan, review the Dashboard, review the icons along the top and what each opens, update How It Works and About, brainstorm more ideas, build the ones that help or are easy, set up sign-in and storage, then go live.
 
 - **Sign off on individual items.** In both Punch Card and Plan. Not reviewed yet.
-- **Total and misses allowed.** Reworked: label at the left, value at the right with a pencil, edited in place like Settings. Misses are now counted, 0 to 5 for daily habits and 0 or 1 for weekly ones, instead of a percentage. Not approved yet.
-- **How often, in the plan.** Show whether an item is daily, weekly, and so on. One option is a toggle between finance and details.
-- **Adding an idea.** Show how more cleanly.
+- **How often, in the plan.** Now under each name, in Plan and in Ideas. Not approved yet.
+- **Adding and editing.** One design for both an idea and an item in the plan. Show it more cleanly.
 - **Moving an idea into a plan.** Show how.
 - **Changing the current month.** Decide which edits are allowed and what they do to the commitment, including whether items can join or leave during the month.
-- **Editing the plan.** Show how more cleanly.
 - **Committing again.** Decide how to show it, if at all.
 - **How It Works and About.** Both are drafts. Review them once they are better written.
 - **The erase question.** Review its popover beside the app's other questions, such as archiving, importing, and marking a month as paid, so they all look and work alike.

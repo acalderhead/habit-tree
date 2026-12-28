@@ -90,7 +90,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 
 General:
 
-- Four tabs along the bottom, as icons: Punch Card (a punched hole), Plan (a target), Dashboard (a pie with one slice pulled out), and Settings (a gear). All four are round, so they read as one set. Screen readers get the names. A line on top marks the current one. In the code they are `today`, `month`, `progress`, and `settings`. The tab's name and the buttons beside it stay pinned at the top.
+- Four tabs along the bottom, each an icon with its name under it: Punch Card (a punched hole), Plan (a target), Dashboard (a pie with one slice pulled out), and Settings (a gear). All four are round, so they read as one set. A line on top marks the current one. In the code they are `today`, `month`, `progress`, and `settings`. The tab's name and the buttons beside it stay pinned at the top.
 - White paper, black ink. Blue is what is done or earned, and nothing else. Orange and red are for misses and due dates. Dark mode uses the same roles.
 - One font, Archivo Narrow, in the app as `archivo-narrow.woff2` (Latin letters only, with its license beside it), in five styles: 15 and 17 px, each regular or bold, and 22 px bold.
 - Spacing: the `--s1` to `--s5` variables, on a 12 px page margin.
