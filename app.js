@@ -1,6 +1,6 @@
 /* Habit Investor: all data lives in this browser's localStorage under one key. */
 (() => {
-const KEY = "habitTree.v1", VERSION = 34; /* the same number as in sw.js */
+const KEY = "habitTree.v1", VERSION = 35; /* the same number as in sw.js */
 const $ = s => document.querySelector(s);
 const app = $("#app"), sheet = $("#sheet"), scrim = $("#scrim"), dialog = $("#ask");
 const framed = self !== top; /* a claude.ai preview blocks browser dialogs, and saves files its own way */
@@ -475,13 +475,14 @@ const arrows = (attr, back, next, middle, home) => `<div class="day"><button typ
 const FULL = 1 - 1e-6;
 let cheer = []; /* bars that just filled, for one render */
 const fullBars = () => { const s = dayStats(day), m = monthStats(day), c = keptStats(day), p = projectStats(day); return [["kept", c.n, c.of], ["projects", p.n, p.of], ["count", s.n, s.of], ...(finance() ? [["day", s.got, s.could], ["month", m.got, m.pool]] : [])].filter(([, a, b]) => b && a / b >= FULL).map(([k]) => k); };
-/* One segment per thing to do, filled from the left; past 40 they are too thin to read, so the bar is plain. Items only tracked come last, each filled on its own. */
-const segments = (n, of, extra = []) => of + extra.length && of + extra.length <= 40 ? `<div class="bar seg">${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="f"' : ""} style="--i:${i / of}"></i>`).join("")}${extra.map(on => `<i class="x${on ? " f" : ""}"></i>`).join("")}</div>` : "";
+/* One segment per thing to do, filled from the left; past 40 they are too thin to read, so the bar is plain. Items only tracked come last and fill from their own left. */
+const segments = (n, of, extra = []) => of + extra.length && of + extra.length <= 40 ? `<div class="bar seg">${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="f"' : ""} style="--i:${i / of}"></i>`).join("")}${[...extra].sort((a, b) => b - a).map(on => `<i class="x${on ? " f" : ""}"></i>`).join("")}</div>` : "";
 const meter = (key, big, of, side, share, bar, pace) => `<div class="mt${share >= FULL ? " full" : ""}${cheer.includes(key) ? " win" : ""}"><div class="mh"><b>${big}</b><span>${of}</span><span class="side">${side}</span></div>${bar || `<div class="bar"><i style="width:${Math.min(1, share) * 100}%"></i>${pace ? `<em style="left:${Math.min(1, pace) * 100}%" title="On pace"></em>` : ""}</div>`}</div>`;
 /* whole days left after k: to the end of the week or month, or to a project's due date */
 const daysLeft = (h, k) => { if (isOkr(h)) return h.due ? dayNumber(h.due) - dayNumber(k) : Infinity; let n = 0; for (let d = add(k, 1); period(h, d) === period(h, k); d = add(d, 1)) n++; return n; };
 const SOON = { weekly: 2, biweekly: 3, monthly: 5 };
-const dueSoon = (h, k) => !isDaily(h) && daysLeft(h, k) <= (isOkr(h) ? 7 : SOON[cadence(h)]) && !(isOkr(h) ? complete(h, k) : donePeriod(h, k));
+/* nothing depends on an item that is only tracked, so it is never due */
+const dueSoon = (h, k) => !isDaily(h) && !onlyTracked(h, home(h, k)) && daysLeft(h, k) <= (isOkr(h) ? 7 : SOON[cadence(h)]) && !(isOkr(h) ? complete(h, k) : donePeriod(h, k));
 /* the views of the day, each with the items it holds and what they are called */
 const KINDS = { day: ["Daily", isDaily, "Daily Habits"], week: ["Weekly", h => !isOkr(h) && !isDaily(h), "Weekly Habits"], projects: ["Projects", isOkr, "Projects"], all: ["All", () => true, "Items"] };
 /* a project's tasks as of the day on screen, without those finished in an earlier month */

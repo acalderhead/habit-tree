@@ -1166,6 +1166,21 @@ def test_a_weight_of_zero_only_tracks(new_app, server):
     assert seg() == ["f", "f", ""] and app.earned()[0] == "2 of 3 Done"  # weights do not apply without money
 
 
+def test_tracked_items_fill_from_the_left_and_are_never_due(new_app, server):
+    state = plan([], **bonus(50))
+    base = state["habits"][0]
+    state["habits"] += [{**base, "id": k, "name": k, "bonus": {}, **more} for k, more in [("t1", {}), ("t2", {}), ("w1", {"cadence": "weekly"}), ("p1", {"kind": "okr", "due": "2026-12-27"})]]
+    state["plans"] = {"2026-12": {"amount": 50, "misses": {"daily": 3, "weekly": 0}, "items": {"h1": 2, "t1": 0, "t2": 0, "w1": 2, "p1": 2}, "on": "2026-12-01"}}
+    due = lambda app: (app.page.locator(".pick u").all_inner_texts(), app.view("all"), app.page.locator("#today .soon").count())[::2]
+    now = "2026-12-26T12:00:00"  # the week's last day
+    app = new_app(json.dumps(state), now=now)
+    app.click("#today [data-t=t2]")  # the second one done fills the first tracked segment, past an empty one
+    assert app.page.locator(".mt .seg").first.locator("i").evaluate_all("x => x.map(i => i.className)") == ["", "x f", "x"]
+    assert due(app) == (["Weekly", "Projects"], 2)
+    state["plans"]["2026-12"]["items"].update(w1=0, p1=0)
+    assert due(new_app(json.dumps(state), now=now)) == ([], 0)
+
+
 def test_a_plan_can_be_all_zero(new_app, server):
     app = new_app(json.dumps(plan(december(3), **bonus(50))), now="2026-12-21T12:00:00")
     app.view("month")
