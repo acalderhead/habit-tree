@@ -6,16 +6,23 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 
 The new look is in the app on the `design-updates` branch, not on the live site. Punch Card is approved apart from the first item below and the goal popover. Settings is approved apart from its help pages and the erase question, both below. In Plan, the total, the misses, and how often are approved, and the rest is below.
 
-The order from here: finish Plan, review the Dashboard, review the icons along the top and what each opens, update How It Works and About, brainstorm more ideas, build the ones that help or are easy, set up sign-in and storage, then go live.
+The order from here: finish Plan, review the Dashboard, review the icons along the top and what each opens, update How It Works and About, brainstorm more ideas, build the ones that help or are easy, set up sign-in and storage, run the simulated users, review the code, then go live.
 
 - **Sign off on individual items.** In both Punch Card and Plan. Not reviewed yet.
 - **Adding and editing.** One design for both an idea and an item in the plan. Show it more cleanly.
-- **Moving an idea into a plan.** Show how.
-- **Changing the current month.** Decide which edits are allowed and what they do to the commitment, including whether items can join or leave during the month.
-- **Committing to a month.** Iron out the whole flow: what a commitment locks, what the button and its bar say, how to commit again after a change, and whether that needs to be shown at all.
+- **All Items and moving an idea into a month.** Approved in a separate mockup and not in the app yet. It covers searching, filtering, sorting, starting weights by how often an item comes around, and the reminder on Punch Card when the month has no plan. Build it once the rest of Plan is settled.
+- **Changing the current month.** Decide which edits are allowed and what they do to the commitment, including whether items can join or leave during the month. Weights can be changed after committing. Undecided: what a change does to money already earned.
+- **Committing to a month.** Iron out the whole flow: what a commitment locks, what the button and its bar say, how to commit again after a change, and whether that needs to be shown at all. Include how amounts are worked out when the first commitment comes partway through a month.
 - **How It Works and About.** Both are drafts. Review them once they are better written.
 - **The erase question.** Review its popover beside the app's other questions, such as archiving, importing, and marking a month as paid, so they all look and work alike.
 - **Anything else.** Look over Plan once more for what this list misses.
+
+## Before going live
+
+The last two steps, in this order, so the code that gets reviewed is the code that ships.
+
+- **Simulated users.** Claude plays a few different people using the app over a couple of simulated months and writes down each one's thoughts as they go: what they want to do, what did not work as expected, and what they try next. Look for problems people get past on their own over time, problems they never get past, and anything that takes too many taps. Fix what it finds.
+- **Code review.** The owner reads every file before the first numbered version goes live.
 
 ## Open
 
