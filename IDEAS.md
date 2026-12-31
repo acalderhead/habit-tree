@@ -32,6 +32,7 @@ The last two steps, in this order, so the code that gets reviewed is the code th
 - **Easter egg.** Hide a small surprise in the app. What it is and how to find it are still to be decided.
 - **Settle on releases.** Once the design settles, move to numbered versions, with one branch per change and a short list of what changed. Work already happens on its own branch, and the live site changes only on request. The version number today is internal and shows only in About.
 - **Start tracking partway through a month.** Add something new to a month already committed to, at 0×, so tracking starts right away and the commitment stays as it was. Today a new item can be checked off at once, but it sits outside the plan until it is added and the month is committed again. Its weight can be raised only from the next month, so the other items keep the amounts committed to. The 0× weight it needs is built. Settle it with "Changing the current month" above.
+- **Items that count either way.** Let one item be met by any of several things, so doing this, that, or both counts toward it.
 - **Set an amount by hand.** Type what one item can pay in a month, in place of the amount its weight gives it. Undecided: whether the other items share what is left, so the month still adds up to its total, or the total changes.
 - **Redesign the goal popover.** Rework what appears when everything is checked off. Wait until the app is nearly finished, when it is clearer which figures matter.
 - **Typography recap.** Review every type style and size in the app, then cut and even them out.
