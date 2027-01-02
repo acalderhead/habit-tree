@@ -291,3 +291,54 @@ form[data-kind=okr] .kpi,form[data-kind=kpi] .okr{display:none}
 .cheer .big b{color:var(--blue)}
 .cheer .kv{margin-top:var(--s3);padding-top:var(--s3);border-top:1px solid var(--rule)}
 @media(prefers-reduced-motion:reduce){*,*::after{transition:none!important;animation:none!important}}
+
+/* one line above a table on what a tap does */
+.hint{margin:-4px 0 0;color:var(--mute);font-size:15px;line-height:24px}.hint button{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.cols em{margin-left:var(--s3);font-style:normal}
+#pfoot .btn{min-height:48px}.two1{display:flex;gap:var(--s2)}
+/* blue outline: coming out. Ink outline with a check: going in. */
+.mk[aria-pressed] .bx.wait1{background:var(--paper);border-color:var(--blue);color:var(--blue)}
+.mk[aria-pressed] .bx.wait1.go1{border-color:var(--ink);color:var(--ink)}
+.new1{color:var(--blue);margin-left:var(--s1)}
+#pfoot .rv{white-space:nowrap;text-align:left}#pfoot .rv span{flex:1}#pfoot .rv small{display:block;white-space:normal}#pfoot .rv .btn{flex:none;width:auto;margin:0;padding:0 14px}@media(max-width:359px){#pfoot .rv{gap:6px}#pfoot .rv .btn{padding:0 10px}#pfoot .rv span{white-space:normal}#pfoot .two1 .btn{padding:0 var(--s1)}}@media(min-width:360px){#pfoot .tip span{display:block}}#pfoot .tip{padding:0;margin:0 0 var(--s1)}
+/* All Items */
+.find{flex:1;min-width:0;display:flex;align-items:center;height:44px;border:1px solid var(--ink);border-radius:23px;padding-left:var(--s3);color:var(--ink)}
+.find svg{width:18px;height:18px}.find input{flex:1;min-width:0;height:42px;padding-left:var(--s2);outline:0;caret-color:var(--blue)}
+.find input::placeholder{color:var(--mute);opacity:1}.find:focus-within{border-color:var(--blue)}
+.set .add{flex:none;min-height:44px;height:44px;padding:0 var(--s4);border-radius:23px}
+.srch{position:sticky;top:calc(var(--top) + env(safe-area-inset-top));z-index:3;background:var(--paper)}
+.items .cols{top:calc(var(--top) + 67px + env(safe-area-inset-top))}
+.plain .r>*{text-align:left}
+.srch{gap:6px}.srch .menu{left:auto;width:160px}.set>.drop{flex:none}
+.rd{flex:none;width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--ink);border-radius:50%}.rd.on{background:var(--ink);color:var(--paper)}
+.sift .pick{flex:1;margin:0}[aria-label=Filter]{border-color:var(--mute)}[aria-label=Filter] [aria-pressed=true]{background:var(--now);color:var(--ink)}.col>[inert],.tools[inert]{opacity:.35}
+.mo h2 button{display:inline-flex;align-items:center;gap:var(--s1);height:44px}.mo h2 svg{width:18px;height:18px}
+.yr{height:304px;grid-template-rows:repeat(4,1fr);align-items:center}
+.items .r{grid-template-columns:minmax(0,1fr) 50px 58px 44px;column-gap:0}.items .cols em{margin-left:var(--s3);font-style:normal}.items .cols>:last-child{text-align:center}.items .r .lk{text-align:right;margin-left:-20px}
+.items .r .sub{white-space:nowrap}.items .r>:nth-child(3){text-align:right;padding-right:var(--s1)}.items .kids>.r::before{height:22px}.items .kids>.r:first-child::before{height:31px}
+@container(max-width:348px){.items .r{grid-template-columns:minmax(0,1fr) 0 58px 40px}.items .r>:nth-child(2){visibility:hidden;overflow:hidden}.moving .r>:nth-child(4){width:40px}}
+.grip{height:44px;width:44px;display:grid;place-items:center end;touch-action:none;cursor:grab;color:var(--mute)}
+.g>.grip,.sg>.grip{flex:none}
+.dots{width:22px;height:22px;stroke-width:3}
+.moving,.ghost{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.slot{height:44px;border-radius:6px;background:color-mix(in srgb,var(--b1) 85%,transparent);background-clip:content-box}.slot.g-top{border-radius:0}
+.ghost small{margin:0 23px 0 auto}.g-top{font-size:22px;font-weight:700}.g-sub{font-weight:700}
+.lift{position:absolute!important;width:10px;height:44px;overflow:hidden;visibility:hidden;pointer-events:none}.lift *{visibility:hidden}.dragging,.dragging *{cursor:grabbing!important}
+.srch .pick{flex:1;margin:0}
+.moving .kids>.a1::before,.moving .kids>.r.a1::before{top:-9px;height:31px}.moving .kids>.z1::before{border-bottom-left-radius:5px}.moving .kids>.z1::after{display:none}
+.at-top .kids,.at-sub .kids .kids{display:none}
+.ghost{position:fixed;z-index:6;display:flex;align-items:center;justify-content:space-between;height:44px;padding-left:var(--s2);background:color-mix(in srgb,var(--paper) 65%,transparent);border:1px solid var(--ink);pointer-events:none;line-height:1.12}
+
+.set-down{animation:settle .9s ease-out}@keyframes settle{from{background:var(--now)}}
+
+.bx.trk,.mk[aria-pressed=true] .bx.trk{background:var(--track);border-color:var(--track)}.new1.trk{color:var(--track)}
+.gone .r{grid-template-columns:minmax(0,1fr) auto}
+#ask p{white-space:pre-line}#pfoot .tip,#pfoot small{text-wrap:balance}#pfoot>p+.tip,#pfoot>p+.btn{margin-top:var(--s1)}
+
+.ed input::placeholder{color:var(--mute);opacity:1;font-size:15px}
+.choice{position:static!important;min-width:0}.choice>.ed{max-width:100%;text-align:right}.choice>.ed>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.choice>.ed::after{content:"";position:absolute;inset:0}
+.choice .menu{left:auto;width:230px;max-height:308px;overflow-y:auto;overscroll-behavior:contain}
+
+.ed>svg:last-child{margin-left:0}.abt{grid-template-columns:minmax(0,1fr) auto}.abt textarea{grid-column:1/-1;display:block;width:100%;min-height:20px;margin:-8px 0 8px;padding:0 26px 0 0;border:0;background:none;color:var(--mute);font-size:15px;line-height:1.3;resize:none;outline:0;text-align:left;overflow:hidden;caret-color:var(--blue)}.abt textarea:read-only{pointer-events:none}.abt textarea::placeholder,#newtask input::placeholder{color:var(--mute);opacity:1}
+#newtask input{height:44px;outline:0;caret-color:var(--blue);min-width:0}#newtask .btn{min-height:34px;padding:0 var(--s3)}.settings .tree>.tip{margin-top:0}.settings .ib{width:18px;margin:0;justify-self:end}
+.itemform .tree:last-child,.groupform .tree:last-child{padding-bottom:0}.settings .r>.lab{display:block;text-align:left;white-space:nowrap}.settings .lab .left{display:inline;float:none;margin:0 0 0 6px}.settings .abt>textarea{text-align:left}

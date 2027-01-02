@@ -4,14 +4,11 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 
 ## To settle in the redesign
 
-The new look is in the app on the `design-updates` branch, not on the live site. Punch Card is approved apart from the first item below and the goal popover. Settings is approved apart from its help pages and the erase question, both below. In Plan, the total, the misses, and how often are approved, and the rest is below.
+The new look is in the app on the `design-updates` branch, not on the live site. Punch Card is approved apart from the first item below and the goal popover. Settings is approved apart from its help pages and the erase question, both below. Plan is approved, including All Items, adding and editing, and committing to a month, apart from the last look below.
 
-The order from here: finish Plan, review the Dashboard, review the icons along the top and what each opens, update How It Works and About, brainstorm more ideas, build the ones that help or are easy, set up sign-in and storage, run the simulated users, review the code, then go live.
+The order from here: take a last look at Plan, review the Dashboard, review the icons along the top and what each opens, update How It Works and About, brainstorm more ideas, build the ones that help or are easy, set up sign-in and storage, run the simulated users, review the code, then go live.
 
 - **Sign off on individual items.** In both Punch Card and Plan. Not reviewed yet.
-- **Adding and editing.** One page for both, laid out like Settings, with changes saved as they are made. Being tried in the separate mockup.
-- **All Items and moving an idea into a month.** Approved in a separate mockup and not in the app yet. It covers searching, filtering, sorting, starting weights by how often an item comes around, and the reminder on Punch Card when the month has no plan. Build it once the rest of Plan is settled.
-- **Committing to a month, and changing it.** Approved in the same mockup. It covers when a month can be committed to, what locks, adding something only to track it, removing items, late commitments, and one fix a month.
 - **How It Works and About.** Both are drafts. Review them once they are better written.
 - **The erase question.** Review its popover beside the app's other questions, such as archiving, importing, and marking a month as paid, so they all look and work alike.
 - **Anything else.** Look over Plan once more for what this list misses.
@@ -34,7 +31,6 @@ Then the last two steps, in this order, so the code that gets reviewed is the co
 - **Retire or rethink suggestions.** When a habit has met its goal three months in a row, suggest retiring it. When one is missed consistently, suggest a new approach to the goal. The next month's draft, in Plan, is the natural place for both. Undecided: how many misses count as consistent.
 - **Easter egg.** Hide a small surprise in the app. What it is and how to find it are still to be decided.
 - **Settle on releases.** Once the design settles, move to numbered versions, with one branch per change and a short list of what changed. Work already happens on its own branch, and the live site changes only on request. The version number today is internal and shows only in About.
-- **Start tracking partway through a month.** Add something new to a month already committed to, at 0×, so tracking starts right away and the commitment stays as it was. Today a new item can be checked off at once, but it sits outside the plan until it is added and the month is committed again. Its weight can be raised only from the next month, so the other items keep the amounts committed to. The 0× weight it needs is built. Settle it with "Changing the current month" above.
 - **Items that count either way.** Let one item be met by any of several things, so doing this, that, or both counts toward it.
 - **Set an amount by hand.** Type what one item can pay in a month, in place of the amount its weight gives it. Undecided: whether the other items share what is left, so the month still adds up to its total, or the total changes.
 - **Redesign the goal popover.** Rework what appears when everything is checked off. Wait until the app is nearly finished, when it is clearer which figures matter.

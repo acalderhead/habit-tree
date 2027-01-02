@@ -11,14 +11,14 @@ Personal, mobile-first habit tracker, styled as a punch card. The repository, th
 - When you add a field, update `valid()`. It guards both load and import: too loose and a bad backup breaks the app, too strict and real data gets set aside.
 - Past earnings do not change when a habit's value changes. Read values with `valueOn(habit, day)`, never `habit.value`, for anything tied to a date.
 - A monthly bonus is a ceiling, never exceeded. `bonusTo()` applies the cap. The running total is rounded to the cent and a check-off pays the difference, so payouts are whole cents, differ by a cent at most, and add up to the month's amount. A rate that is not a whole number of cents is shown with "~".
-- A committed month changes only through another commit. Adding, pausing, or editing an item never moves another item's pay.
+- A committed month changes only through another commit, and only as its rules allow (see Commitments). Adding or editing an item never moves another item's pay.
 - A paid month is history. Its days, notes, and finished tasks cannot be edited, and marking it paid cannot be undone. `refuse()` guards the check-offs. A month can be paid once its last week has ended (`closesOn()`), after a question.
 - An amount already committed is never split again by a newer method. `draftOf()` shows the stored amounts until something in the draft changes.
 - Inactive habits never count against the user: they have no status, no due count, and no bonus.
 - A first visit starts empty. All data stays in the visitor's own browser.
 - Keep personal data out of the repository. `starter.json` is ignored by git, and GitHub Pages is public.
 - Use `ask()` for dialogs, never `alert()` or `confirm()`. The claude.ai preview blocks them.
-- Archive, never delete. A completed habit counts on its day even after it or its group is archived, so day totals and the all-time total agree.
+- Archive anything with history. Delete is offered only when nothing would be lost: no check-offs, notes, or finished tasks, and in no finished month's plan (`untouched()`), and for a group only when it is empty. A completed habit counts on its day even after it or its group is archived, so day totals and the all-time total agree.
 - Build day keys with `dkey()`, never `toISOString()`. Keys are local dates; UTC moves evening check-offs to the next day.
 - Past days are locked until the user unlocks that one day. Changing day locks it again.
 - When any app file changes, bump `VERSION` in `sw.js` and the matching numbers: `?v=` in `sw.js` and `index.html`, and `VERSION` in `app.js`, which About shows. Without them, a phone can load the new page with the old code. Add new app files to `FILES`, or they are missing offline.
@@ -42,10 +42,10 @@ The service worker registers on https only. Local runs do not use it unless a te
 ## Data
 
 ```
-{ v: 1, sample: bool, me?, title?, about?, finance?, paid?, plans?, drafts?, scale?, budget?,
+{ v: 1, sample: bool, mixed?, me?, title?, about?, finance?, paid?, plans?, drafts?, scale?, budget?,
   groups:   [{ id, name, order, archived, parent?, archivedOn?, about?, areas?: [{ name, about? }] }],
   habits:   [{ id, name, groupId, value, order, archived, created, archivedOn?, past?,
-               kind?, cadence?, spans?, bonus?, area?, about?, code?, due?, follows?, tasks?, finished?, priority?, boost? }],
+               kind?, cadence?, was?, next?, spans?, bonus?, area?, about?, code?, due?, follows?, tasks?, finished?, priority?, boost? }],
   log:      { "YYYY-MM-DD": [habitId, ...] },
   reports?: { "YYYY-MM-DD": { habitId: { note?, pct? } } } }
 ```
@@ -53,12 +53,15 @@ The service worker registers on https only. Local runs do not use it unless a te
 - `kind`: `"okr"` is a project, done or not, with an optional list of tasks. Without it, the habit is a KPI that gets checked off.
 - `tasks`: `[{ id, name, from, done?, gone? }]`. Each date is the day a task was added, done, or removed, so past days show the list as it was.
 - `finished`: the day a project was marked complete, or `""` once reopened. Without it, an old `pct` report of 100 means complete. No other use of `pct` in reports remains; keep the stored values.
-- `cadence`: `daily` (the default), `weekly`, `biweekly`, or `monthly`. Weeks start on Sunday. Only the first check-off in a period counts toward a bonus.
+- `cadence`: `daily` (the default), `weekly`, `biweekly`, or `monthly`. Weeks start on Sunday. Only the first check-off in a period counts toward a bonus. Read it with `cadence(habit, day)` for anything tied to a date.
+- `was`, `next`: how often an item was due before, as `[{ cadence, to }]`, and a change that waits for next month, as `{ cadence, from }`. An item in a committed month changes how often at the start of the next one.
+- `due`: the last day of the month a project is due. People choose a month, never a day. Older data can hold any day.
+- `mixed`: true once a group's items and subgroups share one `order`. `migrate()` numbers older data once.
 - `spans`: when the habit was active, as `{ from, to? }`. Without it, active since `created`. An empty list means never active. An item with nothing running or planned is an idea (`isIdea()`).
 - `bonus`: `{ "YYYY-MM": { amount } }`. `amount` is the most a month can pay. It is reached once the item is done as often as the month allows, less its allowed misses. `migrate()` drops the older `pct` and `days`, which gave an item a goal of its own.
 - `log`: check-offs by day. For an OKR, an entry means it was worked on that day, not finished.
-- `follows`: the habit to finish before this one starts. Finishing it offers to activate this one.
-- `value`: older field, dollars per day. The form shows it only for habits that already have one.
+- `follows`: the habit to finish before this one starts. Finishing it offers to add this one to the plan. Nothing in the app sets it yet.
+- `value`: older field, dollars per day. Nothing shows or edits it.
 - `past`: earlier values, oldest first, as `{ to, value }`. `to` is the last day that value applied.
 - `archivedOn`: first day the item is hidden. Items archived before this field existed do not have it.
 
@@ -66,17 +69,38 @@ The service worker registers on https only. Local runs do not use it unless a te
 - `me`: the preferred name. It greets the user in the goal popover and nowhere else. Travels with a backup.
 - `title`, `about`: older fields, a name and a description for the plan. Nothing shows or edits them, but they stay in the data and in backups.
 - `misses`: `{ daily: 0 to 5, weekly: 0 or 1 }`, on each plan: how often each daily and each weekly habit can be missed while still earning its full amount. The usual is 3 and 0, and a month without its own follows the plan before it. Anything less often than weekly, and projects, gets none. The older percent, `tolerance`, is turned into misses by `migrate()` and then removed.
-- `plans`: `{ "YYYY-MM": { amount?, misses, items: { habitId: parts }, on } }`, one for each month committed to. `parts` is the item's weight, 1, 2, or 4, or 1.5 times that if boosted: 1.5, 3, or 6. 0 means it is only tracked (`onlyTracked()`). `commit()` splits the amount by parts, to the cent, and stores each result in the item's `bonus` for that month. `amount` is missing when finance mode was off.
-- From the first plan on, a month without a plan pays nothing (`bonusOn()`). Committing later counts what was already done. Months before the first plan keep the amounts older versions stored.
+- `plans`: `{ "YYYY-MM": { amount?, misses, items: { habitId: parts }, on, from?, until?, fixed?, changed?, gone?, spare?, steps?, tasks? } }`, one for each month committed to. Commitments explains the optional ones. `parts` is the item's weight, 1, 2, or 4, or 1.5 times that if boosted: 1.5, 3, or 6. 0 means it is only tracked (`onlyTracked()`). `commit()` splits the amount by parts, to the cent, and stores each result in the item's `bonus` for that month. `amount` is missing when finance mode was off.
+- A month without a plan pays nothing (`bonusOn()`). Older versions paid months without one, so `migrate()` turns those into plans once, with the amounts they had.
 - `scale`: 2 once plans use the weights above. Before that, 3 parts was high and 4.5 was boosted. `migrate()` turns those into 4 and 6, and leaves the amounts as they are.
-- `drafts`: `{ "YYYY-MM": { amount?, misses?, parts?, add?, out? } }`, only what differs from the plan, or from the month before if there is no plan. `draftOf()` puts it together. A draft counts for nothing until it is committed.
+- `drafts`: `{ "YYYY-MM": { amount?, misses?, parts?, add?, out?, fix? } }`, only what differs from the plan, or from the month before if there is no plan. `draftOf()` puts it together. A draft counts for nothing until it is committed. `fix` means the month's plan fix is in use.
 - `budget`: older field, one total split again on every save. `migrate()` turns it into a plan for its last month and leaves the amounts as they are.
 - Projects share the total too. A project's part is split over the tasks on its list that month (`monthTasks()`), leaving out tasks finished earlier, and no misses are allowed. Without tasks, marking it complete pays the whole part. A project with nothing left to do is left out of a new plan.
 - How Money Is Split, behind the ? in Plan, explains the method with a live example. Keep it true when the method changes.
-- `priority`: the item's weight, 1, 2 (the default), or 4. It is where the next draft starts, and committing updates it. A 3 is an old high. Nobody types an amount for a single item.
+- `priority`: the weight someone chose for the item, 0, 1, 2, or 4. Without one, the weight follows how often it is due: 1 for daily, 2 for weekly, and 4 for anything else (`weightOf()`). It is where the next draft starts, and committing updates it. A 3 is an old high. Nobody types an amount for a single item.
 - `boost`: older field, read only by `migrate()`. A boost now lives in the plan's `items` and is not carried to the next month. The limit is always two a month. Months committed with more keep them.
 - `paid`: `{ "YYYY-MM": { amount, on } }`, the months marked as paid out. A month paid by an older version, which earned more afterward, still shows the difference as to pay.
 - `sample`: true only in data from versions that started with sample habits. Settings still offers to clear it.
+
+### Commitments
+
+| When the month is committed to | What counts | Free changes until |
+|---|---|---|
+| From 3 days before it starts | The whole month | The end of the 3rd |
+| 1st through 3rd | The whole month, earlier days included | The end of the 3rd |
+| 4th or later | That day on, and any week or month still open then | Midnight that day |
+| After it ends | It can't be committed to | |
+
+`phase(m)` says where a month stands: `new`, `free`, `fix`, `locked`, or `over`.
+
+- Once locked, the total, misses, weights, and boosts stay as they are. An item can still be added, at 0×, so it is only tracked until the next month. That is free and never uses the fix.
+- An item taken out keeps what it earned. What it could still have earned is split among the rest, and what it had already missed is lost. `gone` keeps its parts, and each `steps` entry records one such split.
+- An item put back gets its old weight, and the days it was out are misses.
+- One fix a month unlocks everything and recalculates the month from the plan's start. `fixed` is the day it was used.
+- `from` is the first day that counts, after a late commit. `until` is the last free day. Older plans have no `until`, so read it with `lastFree()`.
+- `tasks` lists the project tasks that pay. One added after the free days is only tracked.
+- A plan committed to with Finance Mode off has no amount, and never locks.
+
+The rules were tested against a separate calculation and random plans. Change them only with the owner.
 
 ## Status
 
@@ -84,7 +108,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 
 - KPIs go by misses in a row: none is on track (blue), one is at risk (orange), and two or more is off track (red). A miss is a full day, week, two weeks, or month. The current one is not a miss until it ends, and checking it off turns the item blue at once.
 - Groups take the average of what is inside.
-- OKR: "In progress" without a due date. With one, on track until 7 days before it, then at risk, and off track once it passes.
+- OKR: "In progress" without a due month. With one, on track until the month's last 7 days, then at risk, and off track once the month ends.
 
 ## Design rules
 
@@ -97,7 +121,7 @@ General:
 - Nothing jumps. The date or month row, the two rows under it, the toggle, and the column heads sit at the same height on every day, view, month, and tab. A test checks this. Add no row there that comes and goes.
 - Names have at most 24 characters and 165 px, so they never wrap. Below 390 px they are 15 px.
 - Everyday words only: Habit and Project, never KPI or OKR, on screen. The stored `kind` stays `"okr"`.
-- The manage icon, only in Plan, opens Manage: New Item, New Group, and every item and group to edit, reorder, or archive. There is no + anywhere. An empty list offers to add an item. New Item is one form: name, group, how often (Project is one of the choices), and Put It In: this month, the next, or Ideas. It starts from where you are. The rest is under More Options.
+- There is no + anywhere. Add is a button in All Items, and an empty list offers to add an item.
 - The app is a phone app at every screen size: one centered column, 430 px at most (`--page`), with sheets and tabs the same width. Add no layout for wide screens.
 - Sheets come down from the top, because the phone keyboard covers the bottom. They shrink to fit above it. The page behind them does not scroll.
 - Text links are muted and plain. Underline only links inside a sentence or message.
@@ -110,31 +134,46 @@ General:
 
 Lists as trees:
 
-- Each group is a tree, with lines from a name to what is under it: its habits by how often, then the groups inside it, then its projects. Groups hold other groups one level deep (`parent`). Habits and projects never hold groups.
+- Each group is a tree, with lines from a name to what is under it: its items and the groups inside it, in one shared order (`inOrder()`). Groups hold other groups one level deep (`parent`). Habits and projects never hold groups.
 - A project is a group of its tasks. Tasks finished in an earlier month show only in its panel. A project without tasks has one hole, which marks it complete.
-- Any name opens its panel. A group's panel holds its description and areas.
+- On Punch Card and in Commitment, a name opens its panel. In All Items, it opens the page to edit it.
 
 Punch Card:
 
 - The date row: a day back at the far left, the date, a double arrow back to today, and a day forward at the far right. The double arrow shows only away from today, and keeps its space. The date opens a calendar of plain days, always six weeks tall. Nothing goes before the first day (`firstDay()`).
+- The toggle comes right after the date, then the bars, then one line on what a tap does. Plan has the same rows.
 - Two bars: Done, with one segment for each hole on the page, and Earned. Past 40 holes the first bar is plain. Earned is the day's money in Daily, and the month so far in the other views.
 - The views: Daily, Weekly (every 2 weeks and monthly too), Projects, and All. The choice is saved in `habitTree.view`. An orange underline marks Weekly or Projects when something in it is due soon, today only.
 - Daily shows the week's days so far, and Weekly the 3 weeks before. Today's column is shaded from top to bottom. A run of misses that still counts is orange for one and red for more.
 - Pays is what each hole pays, or what it paid. Past the month's full amount, that is $0.00.
 - A past day is locked, with gray holes. The pencil at the top right unlocks it, and turns into a check. A lock in its place means the month is paid.
-- "Due soon" means still open with 2 days left in the week, 3 in the 2 weeks, 5 in the month, or 7 before a project's due date.
+- "Due soon" means still open with 2 days left in the week, 3 in the 2 weeks, 5 in the month, or 7 in a project's due month.
 - A week, 2 weeks, or month counts once, toward the month that holds most of its days (`home()`), and stays open until it ends. Money follows the same rule.
-- A past day shows progress, notes, and totals as of that day. Names, cadence, and due dates are not kept by date, so edits to them change past days too, and can change what a paid month shows as earned.
+- A past day shows progress, notes, and totals as of that day. Names and due months are not kept by date, so edits to them show on past days too.
 
 Plan, which is still being settled (see IDEAS.md):
 
-- The same rows as Punch Card: the month, back to the first and up to the next, then the total and the misses allowed, then the toggle. The total and the misses allowed have the label at the left and the value at the right with a pencil, edited in place as in Settings (`field()`). The total and misses are not bars.
+- The same rows as Punch Card: the month, back to the first and up to the next, then the toggle between Commitment and All Items, then the total and the misses allowed. The total and the misses allowed have the label at the left and the value at the right with a pencil, edited in place as in Settings (`field()`). The total and misses are not bars.
 - A weight of 0× tracks an item without paying for it. It takes no share of the total, and shows no amount and no boost. It is left out of every count, of a complete day, week, or month, and of Days You Miss Most. It is never marked as due soon. Tracked segments come last in the bar, outlined in slate blue (`--track`), and fill from their own left. The hole uses the same color when done, because the app's blue means it counts. A plain `slateblue` is too close to that blue to tell apart. With Finance Mode off, weights do not apply, so every item counts.
-- The Plan view has the weights 0×, 1×, 2×, and 4×, a square switch for Boost, and what each item can pay. Boost adds half again to the item's own weight. All six settings pay differently. Weights are never called low, medium, or high, because everything tracked matters.
-- Ideas are items waiting to start. A hole puts one in the month on screen. Leaving an item out is in its panel.
-- Nothing counts until it is committed. The bar above the tabs says how many items start or are left out, and what earned money would become. Undo Changes drops the draft.
-- An item added to a committed month is active at once but earns nothing until it is in the plan. Plan lists it under Not in This Plan.
-- A finished month is read only, and shows what each item earned. One that was used without a plan can still be committed to until it is paid.
+- Commitment has the weights 0×, 1×, 2×, and 4×, a square switch for Boost, and what each item can pay. Boost adds half again to the item's own weight. All six settings pay differently. Weights are never called low, medium, or high, because everything tracked matters.
+- Ideas are items waiting to start.
+- Nothing counts until it is committed. The bar above the tabs says what would be added, tracked, or removed, and what earned money would become. Undo Changes drops the draft.
+- A finished month is read only, and shows what each item earned.
+
+All Items, in Plan:
+
+- One list of everything, with a filter for the month, Ideas, and Archived, then search, a filter by how often, Reorder, and Add. A circle puts an item in the month on screen or takes it out. A filled one is committed, and an outline is a change that waits.
+- An item whose group is archived is listed under Archived. A group without items shows too, so it can be edited, deleted, or restored.
+- Reorder drags items, subgroups, or groups, one level at a time. Arrow keys on the dots do the same.
+
+Adding and editing, one page for both (`itemform` and `groupform`):
+
+- It looks like Settings. Add opens it straight away, with a toggle on top for Habit, Project, or Group. The name and description carry over between them.
+- Nothing required is filled in ahead. Name, Group, How Often, and Put It In say Required, and Add says what is missing and opens it.
+- An edit is saved as it is made, so there is no Save or Cancel. Something new waits for Add, and leaving it with a name asks first.
+- No two items share a name, and no two groups or subgroups do, archived ones included. Capitals and extra spaces make no difference (`taken()`). Open tasks are unique within a project. Imported data is not checked.
+- Due Month and Started use the app's own calendar (`calFor()`), never the browser's. Started can't be later than the first month the item was planned for.
+- Weight is set only in Commitment.
 
 Dashboard:
 
@@ -157,7 +196,7 @@ Settings:
 
 Messages:
 
-- Notifications open from a bell, there only while something waits. There are four kinds: plan a month (this one, the next in the last week of this one, or a finished one used without a plan), pay yourself for finished months, back up (a week after the first check-off, then every 30 days), and new features (`NEWS`). Each goes away once handled. Each kind can be turned off in Settings. Not Now hides one for 7 days. What was hidden and the last backup are saved on the device, in `habitTree.notices` and `habitTree.backed`.
+- Notifications open from a bell, there only while something waits. There are four kinds: plan a month (this one, or the next from 3 days before it starts), pay yourself for finished months, back up (a week after the first check-off, then every 30 days), and new features (`NEWS`). Each goes away once handled. Each kind can be turned off in Settings. Not Now hides one for 7 days. What was hidden and the last backup are saved on the device, in `habitTree.notices` and `habitTree.backed`.
 - The bell reminds about every unpaid month in the past year. It cannot reach a phone while the app is closed.
 - Filling a bar plays a shine. Filling the daily count, the month's habits, the projects, or the month's money opens a popover with the streak, a few figures, and a button to Dashboard. The view never changes by itself. One popover covers everything a tap completes. Each goal shows it once, per day or per month, tracked on the device in `habitTree.cheered`. There is no confetti. Reduced motion turns the animation off.
 - Notes save as they are typed. The item's panel lists earlier ones under the box, newest first.
@@ -168,7 +207,3 @@ Messages:
 - camelCase in JavaScript, snake_case elsewhere.
 - American spelling. No em dashes in any text.
 - Keep it DRY and simple. Do not add a framework, a build step, or a runtime dependency.
-
-## Open items
-
-- Undecided: whether the edit form gets a "Fix Past Days Too" option. A mistyped value cannot be corrected for earlier days today.
