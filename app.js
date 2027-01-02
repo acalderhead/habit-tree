@@ -83,12 +83,14 @@ const load = () => {
   localStorage.setItem(BAD, raw);
   return blank();
 };
-/* a small in-page dialog; with no action it only informs */
+/* A question: a title, a gray note of two lines at most, and a button that names the action. It is red when nothing can undo it, and `wait` holds it for that many seconds. With no action it only informs. */
 let onYes = null;
-const ask = (text, label, yes, danger) => {
-  onYes = yes; dialog.className = "";
-  dialog.innerHTML = `<p>${esc(text)}</p><div class="btns">${yes ? `<button class="btn" type="button" data-a="no">Cancel</button>` : ""}<button class="btn p${danger ? " bad" : ""}" type="button" data-a="yes">${esc(label || "OK")}</button></div>`;
+const ask = (title, note, label, yes, { bad, wait, no = "Cancel" } = {}) => {
+  onYes = yes; dialog.className = "cheer";
+  dialog.innerHTML = `<div class="stk"><h2>${esc(title)}</h2><p class="tip">${esc(note)}</p><div class="btns">${yes ? `<button class="btn" type="button" data-a="no">${no}</button>` : ""}<button class="btn p${bad ? " bad" : ""}" type="button" data-a="yes">${label || "OK"}</button></div></div>`;
   if (!dialog.open) dialog.showModal();
+  const b = dialog.querySelector(".p"), count = n => { b.disabled = n > 0; b.textContent = n ? `Wait ${n}` : label; if (n) setTimeout(() => { if (b.isConnected && dialog.open) count(n - 1); }, 1000); };
+  if (wait) count(wait);
 };
 /* how this device shows the app. Kept apart from the habits, so a backup never carries it. index.html applies the theme before the first paint. */
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(`habitTree.${k}`); if (v) localStorage.setItem(`habitTree.${k}`, v); else localStorage.removeItem(`habitTree.${k}`); } catch (e) {} };
@@ -98,7 +100,7 @@ const setTheme = v => { pref("theme", v); if (v) root.dataset.theme = v; else de
 paintBars();
 const fresh = localStorage.getItem(KEY) === null;
 let S = load();
-const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { ask("This change could not be saved. Export a backup from Settings."); } };
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { ask("Your Change Was Not Saved", "This device could not store it. Export a backup to keep your data.", "Open Settings", () => goTab("settings"), { no: "Close" }); } };
 store();
 /* scale marks plans that use the weights 1, 2 and 4 */
 const save = () => { if (S.plans || S.drafts) S.scale = 2; store(); };
@@ -452,7 +454,8 @@ const groupStatus = hs => {
 };
 const streak = (id, k = today()) => { let n = 0; if (!(id ? done(k, id) : (S.log[k] || []).length)) k = add(k, -1); while (id ? done(k, id) : (S.log[k] || []).length) { n++; k = add(k, -1); } return n; };
 const editable = () => !paidOn(day.slice(0, 7)) && (day === today() || unlocked === day);
-const saysPaid = m => { undoUntil(m) ? toast(`${monthName(m)} is paid. You can unlock it through ${short(undoUntil(m))}.`, 'payouts', 'Payouts') : toast(`${monthName(m)} is paid, so it can't change.`); return true; };
+const paidText = m => `${monthName(m)} is paid${undoUntil(m) ? ". You can unlock it in Payouts." : " and locked."}`;
+const saysPaid = m => { undoUntil(m) ? toast(`You can unlock ${monthName(m)} through ${longDay(undoUntil(m))}.`, "payouts", "Payouts") : toast(paidText(m)); return true; };
 /* true, with the reason on screen, when the day cannot be changed. A week at a month's edge can belong to a paid month. */
 const refuse = h => {
   const m = [day.slice(0, 7), h && !isOkr(h) ? home(h, day) : ""].find(paidOn); if (m) return saysPaid(m);
@@ -597,7 +600,7 @@ const punchTab = () => {
   ${pick("view", "Show", Object.entries(KINDS).map(([k, x]) => [k, x[0], (k === "week" || k === "projects") && flag(k)]), view)}
   ${finance() ? meter(view === "day" ? "day" : view === "all" ? "month" : "", money(got), could ? `of ${money(could)}` : "", view === "day" ? "Earned" : `Earned in ${monthName(month)}`, could ? got / could : 0) : ""}
   ${all.length || !extra.length ? meter(view === "day" ? "count" : "", n, `of ${all.length}`, "Done", all.length ? n / all.length : 0, segments(n, all.length, extra)) : meter("", extra.filter(Boolean).length, `of ${extra.length}`, "Tracked", 0, segments(0, 0, extra))}
-  ${hs.length ? `${hint(now ? "Tap a circle to mark it done. Use the date to go back." : paidOn(month) ? `${monthName(month)} is paid, so it can't change.` : editable() ? "Tap a circle to change this day." : `This day is locked. <button type="button" data-a="unlock">Edit this day</button>`)}<div id="today" class="tb v-${view}${editable() ? "" : " shut"}" style="--dow:${dow};--c${dow}:28px;--aw:${fitAmounts(hs.map(h => payFor(h) || 0))}px"><div class="r hl"><i></i></div><div class="r cols">${heads}<span>${finance() ? "Pays" : ""}</span></div>${trees(hs, punchRow, list => `<span class="m n">${counted(list).length ? tally(counted(list)) : ""}</span>`)}</div>`
+  ${hs.length ? `${hint(now ? "Tap a circle to mark it done. Use the date to go back." : paidOn(month) ? paidText(month) : editable() ? "Tap a circle to change this day." : "This day is locked. Tap the pencil to edit it.")}<div id="today" class="tb v-${view}${editable() ? "" : " shut"}" style="--dow:${dow};--c${dow}:28px;--aw:${fitAmounts(hs.map(h => payFor(h) || 0))}px"><div class="r hl"><i></i></div><div class="r cols">${heads}<span>${finance() ? "Pays" : ""}</span></div>${trees(hs, punchRow, list => `<span class="m n">${counted(list).length ? tally(counted(list)) : ""}</span>`)}</div>`
     : `<div id="today" class="none"><b>No ${what}${now ? " Yet" : " on This Day"}</b>${!now ? `<p>New ${what.toLowerCase()} are added from today.</p>` : `${view === "projects" ? "<p>A project is something you finish, split into small tasks.</p>" : ""}<button class="btn p" type="button" data-a="newhabit" ${view === "projects" ? 'data-k="okr"' : ""}>${view === "projects" ? "Add a Project" : "Add a Habit"}</button>`}</div>`}
 `;
 };
@@ -758,7 +761,7 @@ const planFoot = x => {
   const last = how === "new" ? (isLate(m) ? today() : m + GRACE) : lastFree(m), open = pay ? last === today() ? "You can change anything until midnight." : `You can change anything through ${longDay(last)}.` : "";
   const moved = how !== "new" && (changed(x) || x.out.length), settled_ = p && (p.fixed ? `Fixed on ${longDay(p.fixed)}` : `Committed on ${longDay(p.on)}`);
   if (how === "free" && !moved) return `${line(settled_)}${tip(open)}`;
-  if (how === "locked" && !moved) return `${line(settled_)}${pay && !p.fixed ? `<button class="btn" type="button" data-a="fix">Fix This Plan</button>` : ""}`;
+  if (how === "locked" && !moved) return `${line(settled_)}${pay && !p.fixed ? `${tip("Tracking something new doesn't use your fix.")}<button class="btn" type="button" data-a="fix">Fix This Plan</button>` : ""}`;
   if (!x.hs.length && how === "new") return "";
   const { n, text } = waitText(x), count = `<div class="fl"><span>${x.hs.length} ${x.hs.length === 1 ? "Item" : "Items"}${text ? `, ${text}` : ""}</span></div>`, two = (a, no, yes) => `<div class="two1"><button type="button" class="btn" data-a="discard">${no}</button>${yes ? `<button class="btn p" type="button" data-a="commit">${yes}</button>` : ""}</div>`;
   if (how === "new" && today() < opensOn(m)) return `${count}${tip(`You can commit to ${name} starting ${longDay(opensOn(m))}.`)}`;
@@ -955,12 +958,6 @@ const unpay = m => { const { was } = S.paid[m], rest = { ...S.paid }; if (was) r
 /* the first check-off can count toward the month before it, so the list starts looking there */
 const payMonths = () => { const now = thisMonth(), paid = S.paid || {}, out = []; for (let m = add(earnDays()[0] || today(), -14).slice(0, 7); m <= now; m = add(m + "-28", 7).slice(0, 7)) if (m === now || earnedIn(m) >= 0.005 || paid[m]) out.unshift(m); return out; };
 const toPay = () => payMonths().filter(m => m !== thisMonth()).reduce((t, m) => t + owed(m), 0);
-/* a question with a title, laid out like the streak's popover */
-const askTitled = (title, note, label, yes) => {
-  onYes = yes; dialog.className = "cheer";
-  dialog.innerHTML = `<div class="stk"><h2>${title}</h2><p class="tip">${note}</p><div class="btns"><button class="btn" type="button" data-a="no">Cancel</button><button class="btn p" type="button" data-a="yes">${label}</button></div></div>`;
-  if (!dialog.open) dialog.showModal();
-};
 /* The newest 12 months show, and older ones open below them. They stay open while months in them are checked off. */
 const PAY_ROWS = 12;
 let olderOpen = false;
@@ -1004,7 +1001,7 @@ const pastNotes = (h, writing, upTo) => {
 };
 const markRow = h => {
   const okr = isOkr(h), here = done(day, h.id), at = donePeriod(h, day), word = CADENCE[cadence(h)][1], m = day.slice(0, 7);
-  const note = !editable() ? paidOn(m) ? `${monthName(m)} is paid, so it can't change.` : `This day is locked. <button class="lk" type="button" data-a="unlock">Edit this day</button>` : !okr && at && !here ? `This was already done this ${word}, on ${short(at)}.` : !okr && home(h, day) !== m ? `${countsToward(h)}, which has most of this ${word}.` : "";
+  const note = !editable() ? paidOn(m) ? paidText(m) : `This day is locked. <button class="lk" type="button" data-a="unlock">Edit this day</button>` : !okr && at && !here ? `This was already done this ${word}, on ${short(at)}.` : !okr && home(h, day) !== m ? `${countsToward(h)}, which has most of this ${word}.` : "";
   return [`<button class="btn${here ? " p" : ""}" type="button" data-check="${h.id}" aria-pressed="${here}" ${editable() ? "" : "disabled"}>${okr ? here ? "Worked on It" : "Mark Worked On" : here ? "Done" : "Mark Done"}</button>`, note];
 };
 const itemView = (h, from = "progress") => {
@@ -1120,7 +1117,7 @@ const PAGES = { guide: "How It Works", about: "About", split: "How Money Is Spli
   get groupform() { return `${onPage.id ? "Edit" : "New"} ${onPage.id && parentOf(onIt()) ? "Subgroup" : "Group"}`; } };
 /* the first button at the top right belongs to the screen: ? in Plan, and the pencil or lock on a past day */
 const paintTool = () => {
-  const b = $("#tool"), m = day.slice(0, 7), [a, label, svg] = PAGES[tab] ? ["back", "Close", X] : shownItem() ? ["itemback", "Close", X] : tab === "month" && finance() ? ["how", "How money is split", HOW] : tab !== "today" || day === today() ? [] : paidOn(m) ? ["paidday", `${monthName(m)} is paid and locked`, LOCK] : editable() ? ["lock", "Done editing", CHECK] : ["unlock", "Edit this day", PENCIL];
+  const b = $("#tool"), m = day.slice(0, 7), [a, label, svg] = PAGES[tab] ? ["back", "Close", X] : shownItem() ? ["itemback", "Close", X] : tab === "month" && finance() ? ["how", "How money is split", HOW] : tab !== "today" || day === today() ? [] : paidOn(m) ? ["paidday", `${monthName(m)} is paid`, LOCK] : editable() ? ["lock", "Done editing", CHECK] : ["unlock", "Edit this day", PENCIL];
   $(".tools").toggleAttribute("inert", tab === "month" && reordering);
   b.hidden = !a; if (a) { b.dataset.a = a; b.setAttribute("aria-label", label); b.title = label; b.innerHTML = svg; b.classList.toggle("on", a === "lock"); }
 };
@@ -1156,7 +1153,7 @@ const setKind = v => {
 const clean = t => t.trim().replace(/\s+/g, " "), sameName = (a, b) => clean(a).toLowerCase() === clean(b).toLowerCase();
 const taken = (kind, name, id) => clean(name) ? (kind === "group" ? S.groups : S.habits).find(x => x.id !== id && sameName(x.name, name)) : undefined;
 const takenText = (kind, x) => { const what = kind === "group" ? parentOf(x) ? "subgroup" : "group" : isOkr(x) ? "project" : "habit"; return `${x.archived ? "An archived" : "A"} ${what} is already named ${x.name}.`; };
-const leaveForm = then => onPage.id || !onPage.item.name.trim() ? then() : ask(`Leave without adding ${onPage.item.name.trim()}?`, "Leave", then);
+const leaveForm = then => onPage.id || !onPage.item.name.trim() ? then() : ask("Leave Without Adding It?", "What you entered will be lost.", "Leave", then);
 const keepIt = () => { if (onPage.id) save(); };
 /* typing is over: a name can't be left blank, and a new group is made once it has one */
 const doneTyping = was => {
@@ -1324,10 +1321,10 @@ const nameWidth = t => { pen.font = '400 17px "Archivo Narrow","Arial Narrow",Ar
 const nameLeft = t => Math.max(0, Math.min(NAME_MAX - t.length, Math.floor((NAME_WIDTH - nameWidth(t)) / 6.5)));
 /* A paid month locks after 3 days, so ask first, and only once its last week is over. Until then, asking again offers to unlock it. */
 const askPay = m => {
-  if (undoUntil(m)) return askTitled(`Unlock ${monthName(m)}?`, "You can mark it as paid again later.", "Unlock", () => { unpay(m); render(); });
+  if (undoUntil(m)) return ask(`Unlock ${monthName(m)}?`, "You can mark it as paid again later.", "Unlock", () => { unpay(m); render(); });
   if (!owed(m)) return paidOn(m) ? saysPaid(m) : undefined;
   if (!payable(m)) return toast(`${monthName(m)}'s last week ends ${short(closesOn(m))}.`);
-  askTitled(`Mark ${monthName(m)} as Paid?`, `${(S.paid || {})[m] ? `${money(owed(m))} is left to pay.` : `You earned ${money(owed(m))}.`} This locks after ${short(add(today(), UNDO_PAID))}.`, "Mark Paid", () => { payMonth(m); render(); });
+  ask(`Mark ${monthName(m)} as Paid?`, `${(S.paid || {})[m] ? `${money(owed(m))} is left to pay.` : `You earned ${money(owed(m))}.`} This locks after ${longDay(add(today(), UNDO_PAID))}.`, "Mark Paid", () => { payMonth(m); render(); });
 };
 /* ---------- notifications: each goes away once it is handled ---------- */
 /* { id: first day it may show again }, kept on this device */
@@ -1371,12 +1368,13 @@ const backup = () => JSON.stringify(S, null, 1);
 /* shared as .txt because some phones refuse to share .json */
 const shareFile = () => new File([backup()], `habits-${today()}.txt`, { type: "text/plain" });
 const canShare = () => { try { return !framed && navigator.canShare({ files: [shareFile()] }); } catch (e) { return false; } };
-const share = () => navigator.share({ files: [shareFile()], title: "Habit Backup" }).then(() => backedUp("share")).catch(e => { if (e.name !== "AbortError") ask("This device could not share the backup. Use Export Backup instead."); });
+const share = () => navigator.share({ files: [shareFile()], title: "Habit Backup" }).then(() => backedUp("share")).catch(e => { if (e.name !== "AbortError") ask("Your Backup Was Not Shared", "This device could not share it. Export it instead.", "Export Backup", exportBackup, { no: "Close" }); });
 const download = (text, name, then = () => {}, what = "Backup", type = "application/json") => {
-  const copy = () => navigator.clipboard.writeText(text).then(() => { then(); ask(`Files can't be saved here, so the ${what.toLowerCase()} was copied. Paste it into a text file to keep it.`); }, () => ask(`The ${what.toLowerCase()} could not be saved here.`));
+  const copy = () => navigator.clipboard.writeText(text).then(() => { then(); ask(`Your ${what} Was Copied`, "Files can't be saved here. Paste it into a text file to keep it."); }, () => ask(`Your ${what} Was Not Saved`, "This device could not save or copy it. Try another browser."));
   if (framed) return saver ? saver.save({ filename: name, data: text }).then(then, e => ["declined", "rate_limited"].includes(e.code) || copy()) : copy();
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); then();
 };
+const exportBackup = () => download(backup(), `habits-${today()}.json`, () => backedUp("export"));
 const replaceAll = x => { pref("cheered", ""); S = x; migrate(); catchUp(); planMonth = null; tab = "today"; starter = null; draft = null; sel = {}; save(); close(); render(); };
 const erase = () => { pref("undo", ""); replaceAll(blank()); };
 /* One row for each time a habit was due, done or not, and one for each finished task. What is still open is left out. The Earned column adds up to everything earned. */
@@ -1421,7 +1419,7 @@ const importData = x => {
   const go = () => { pref("backed", today()); markUse("import"); replaceAll(x); }, some = S.habits.length || Object.keys(S.log).length;
   if (!some) return go();
   pref("undo", ""); pref("undo", JSON.stringify({ on: today(), backed: pref("backed"), imported: pref("last-import"), data: S }));
-  if (!undoable()) return ask("There isn't room to keep a copy of your current data, so this can't be undone. Replace it anyway?", "Replace", go);
+  if (!undoable()) return ask("Import Without Undo?", "There is no room to keep a copy of your current data.", "Import", go, { bad: true });
   go(); toast(`Imported. You can undo this in Settings until ${short(add(today(), UNDO_DAYS))}.`);
 };
 const undoImport = () => { const x = undoable(); if (!x) return render(); pref("undo", ""); pref("backed", x.backed || ""); pref("last-import", x.imported || ""); replaceAll(x.data); toast("Import undone."); };
@@ -1454,7 +1452,7 @@ const finish = id => {
   if (refuse()) return;
   const h = S.habits.find(x => x.id === id), left = tasksOn(h, day).filter(t => !taskDone(t, day)).length, set = v => change(id, x => { x.finished = v; });
   if (complete(h, day)) return settled(h.finished, true) || set("");
-  if (left) return ask(`${left} ${left === 1 ? "task is" : "tasks are"} still open. Mark this project complete anyway?`, "Mark Complete", () => set(day));
+  if (left) return ask("Mark Project as Complete?", `${left} ${left === 1 ? "task is" : "tasks are"} still open.`, "Mark Complete", () => set(day));
   set(day);
 };
 const setArch = (id, kind, v) => { if (v) S.habits.filter(h => kind === "group" ? inGroup(S.groups.find(g => g.id === id), [h]).length : h.id === id).forEach(h => takeOut(h.id)); const x = (kind === "group" ? S.groups : S.habits).find(o => o.id === id); x.archived = v; if (v) x.archivedOn = today(); else delete x.archivedOn; save(); render(); };
@@ -1487,7 +1485,7 @@ document.addEventListener("click", e => {
   if (d.cal) return calFor(d.cal);
   if (d.due !== undefined) return calDone("due", () => setDue(d.due));
   if (d.day && open && open.pick) return calDone("from", () => setStart(onIt(), d.day));
-  if (d.drop1) { const t = onIt().tasks.find(t => t.id === d.drop1); return onPage.id && t.from !== today() ? ask("Remove this task? Earlier days keep it.", "Remove", () => dropTask1(d.drop1)) : dropTask1(d.drop1); }
+  if (d.drop1) { const t = onIt().tasks.find(t => t.id === d.drop1); return onPage.id && t.from !== today() ? ask("Remove This Task?", "Earlier days keep it.", "Remove", () => dropTask1(d.drop1)) : dropTask1(d.drop1); }
   if (d.field) return typeIn(d.field);
   if (d.drop) return openMenu(d.drop);
   toastBox.hidden = true;
@@ -1523,7 +1521,7 @@ document.addEventListener("click", e => {
   if (d.paid) return askPay(d.paid);
   if (d.check) return toggle(d.check, true);
   if (d.task) return toggleTask(d.of, d.task);
-  if (d.untask) return ask("Remove this task? Earlier days keep it.", "Remove", () => removeTask(d.of, d.untask));
+  if (d.untask) return ask("Remove This Task?", "Earlier days keep it.", "Remove", () => removeTask(d.of, d.untask));
   if (d.finish) return finish(d.finish);
   if (d.h && tab === "progress") { dashItem = d.h; dashAt = window.scrollY; render(); return window.scrollTo(0, 0); }
   if (d.h) return select("habit", d.h);
@@ -1533,7 +1531,7 @@ document.addEventListener("click", e => {
   if (d.go) { day = add(day, +d.go); if (day > today()) day = today(); if (day < firstDay()) day = firstDay(); unlocked = null; return render(); }
   if (d.edit) return openItem("habit", d.edit);
   if (d.gedit) return openItem("group", d.gedit);
-  if (d.arch) { const kind = d.kind || "habit"; return ask(`Archive this ${kind}? Its history stays, and you can restore it from All Items, in Plan.`, "Archive", () => { sel = {}; if (onForm()) onPage.over = null; setArch(d.arch, kind, true); if (onForm()) closePage(); else close(); toast("Archived."); }); }
+  if (d.arch) { const kind = d.kind || "habit"; return ask(`Archive ${(kind === "group" ? S.groups : S.habits).find(x => x.id === d.arch).name}?`, "Its history stays. You can restore it from All Items.", "Archive", () => { sel = {}; if (onForm()) onPage.over = null; setArch(d.arch, kind, true); if (onForm()) closePage(); else close(); toast("Archived."); }); }
   if (d.unarch) { setArch(d.unarch, d.kind || "habit", false); const h = S.habits.find(x => x.id === d.unarch); if (h) { const g = S.groups.find(x => x.id === h.groupId); if (g && g.archived) setArch(g.id, "group", false); }
     const g = S.groups.find(x => x.id === (h ? h.groupId : d.unarch)), p = g && parentOf(g); if (p && p.archived) setArch(p.id, "group", false); return close(); }
   switch (d.a) {
@@ -1548,7 +1546,7 @@ document.addEventListener("click", e => {
     case "how": planMonth = planMonth || thisMonth(); return openPage("split");
     case "typed": return;
     case "additem": return addIt();
-    case "delete": return ask(`Delete ${onIt().name}? This can't be undone.`, "Delete", erase1, true);
+    case "delete": return ask(`Delete ${onIt().name}?`, "This can't be undone.", "Delete", erase1, { bad: true });
     case "guide": return openPage("guide");
     case "about": return openPage("about");
     case "back": return closePage();
@@ -1556,11 +1554,11 @@ document.addEventListener("click", e => {
     case "trends": dialog.close(); return openDash("trends");
     case "itemback": return closeItem();
     case "csv": return exportCsv();
-    case "undo": return ask(`Put back your data from before the ${short(undoable().on)} import? Anything you added or punched since then will be removed.`, "Undo Import", undoImport);
+    case "undo": return ask("Undo the Import?", `Your data goes back to ${longDay(undoable().on)}. Anything since then is removed.`, "Undo Import", undoImport);
     case "paidday": return saysPaid(day.slice(0, 7));
     case "unstage": setDraft(planMonth, { add: [], out: [] }); return render();
     case "review": { planView = "month"; render(); const x = $("#plist .new1"), to = x ? x.closest(".r") : $("#plist .wait"); if (to) { const b = to.getBoundingClientRect(), low = innerHeight - 56 - $("#pfoot").offsetHeight; window.scrollTo(0, b.bottom > low || b.top < 90 ? window.scrollY + b.top - innerHeight / 3 : window.scrollY); } return; }
-    case "fix": return ask(`Did you set ${monthName(planMonth)} up wrong? A fix unlocks the plan and recalculates the whole month. Items you add can earn. You get one fix a month.\n\nTo only track something new, add it in All Items. That never uses your fix.`, "Start Fix", () => { S.drafts = { ...S.drafts, [planMonth]: { fix: true } }; planView = "month"; save(); render(); window.scrollTo(0, 0); });
+    case "fix": return ask(`Fix ${monthName(planMonth)}'s Plan?`, "This unlocks the plan and recalculates the month. You get one fix a month.", "Start Fix", () => { S.drafts = { ...S.drafts, [planMonth]: { fix: true } }; planView = "month"; save(); render(); window.scrollTo(0, 0); });
     case "discard": dropDraft(planMonth); save(); return render();
     case "commit": {
       const x = draftOf(planMonth); if (!x.hs.length) return toast("Put at least one item in first.");
@@ -1579,17 +1577,12 @@ document.addEventListener("click", e => {
     case "lock": unlocked = null; return render();
     case "today": day = today(); unlocked = null; return render();
     case "share": return share();
-    case "export": return download(backup(), `habits-${today()}.json`, () => backedUp("export"));
+    case "export": return exportBackup();
     case "getbad": return download(localStorage.getItem(BAD), `habits-unreadable-${today()}.json`);
     case "import": return $("#imp").click();
-    case "starter": return ask("Replace the sample data? This also removes any habits you added and all check-offs.", "Replace", () => replaceAll(starter));
-    case "clearsample": return ask("Remove the sample data? This also removes any habits you added and all check-offs.", "Clear", erase, true);
-    case "reset": return ask("Erase every habit and all history on this device? Export a backup first if you want one.", "Erase", () => {
-      ask("This can't be undone. Erase everything?", "Erase Everything", erase, true);
-      /* three seconds to think before the button works */
-      const b = dialog.querySelector(".bad"), label = b.textContent, count = n => { b.disabled = n > 0; b.textContent = n ? `Wait ${n}` : label; if (n) setTimeout(() => { if (b.isConnected && dialog.open) count(n - 1); }, 1000); };
-      count(3);
-    }, true);
+    case "starter": return ask("Replace Sample Data?", "Anything you added to it is removed too.", "Replace", () => replaceAll(starter), { bad: true });
+    case "clearsample": return ask("Clear Sample Data?", "Anything you added to it is removed too.", "Clear", erase, { bad: true });
+    case "reset": return ask("Erase All Data?", "Every item and its history is removed. This can't be undone.", "Erase", erase, { bad: true, wait: 3 });
   }
 });
 /* The page behind a dialog or menu stays still. Hiding its scroll bar would shift the page, so scrolling is stopped instead. */
@@ -1616,7 +1609,7 @@ document.addEventListener("change", e => {
   if (e.target.name === "note") { draft = null; return; } /* already saved */
   if (e.target.name === "total") { const x = planData(); e.target.value = x.amount ? money(x.amount) : ""; return; } /* not redrawn, so the tap that ends the typing still lands */
   if (e.target.id !== "imp" || !e.target.files[0]) return;
-  e.target.files[0].text().then(t => { const x = JSON.parse(t); if (!valid(x)) throw 0; ask("Replace the data on this device with this backup?", "Replace", () => importData(x)); }).catch(() => ask("That file is not a backup from this app. Your data was not changed."));
+  e.target.files[0].text().then(t => { const x = JSON.parse(t); if (!valid(x)) throw 0; ask("Import This Backup?", "It replaces everything here. You can undo it for 3 days.", "Import", () => importData(x)); }).catch(() => ask("This File Was Not Imported", "It is not a backup from this app. Your data has not changed.", "Choose File", () => $("#imp").click(), { no: "Close" }));
   e.target.value = "";
 });
 const saveNote = box => {

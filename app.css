@@ -308,7 +308,7 @@ option{background:var(--paper);color:var(--ink)}
 
 .bx.trk,.mk[aria-pressed=true] .bx.trk{background:var(--track);border-color:var(--track)}.new1.trk{color:var(--track)}
 .gone .r{grid-template-columns:minmax(0,1fr) auto}
-#ask p{white-space:pre-line}#pfoot .tip,#pfoot small{text-wrap:balance}#pfoot>p+.tip,#pfoot>p+.btn{margin-top:var(--s1)}
+#ask h2,#pfoot .tip,#pfoot small{text-wrap:balance}#pfoot>p+.tip,#pfoot>p+.btn{margin-top:var(--s1)}
 
 .ed input::placeholder{color:var(--mute);opacity:1;font-size:15px}
 .choice{position:static!important;min-width:0}.choice>.ed{max-width:100%;text-align:right}.choice>.ed>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.choice>.ed::after{content:"";position:absolute;inset:0}

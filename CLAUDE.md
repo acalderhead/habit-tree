@@ -125,7 +125,7 @@ General:
 - The app is a phone app at every screen size: one centered column, 430 px at most (`--page`), with the tabs the same width. Add no layout for wide screens.
 - Anything long enough to read or work in is a view of its own (`PAGES`), not a popover: an item, a group, Notifications, How Money Is Split, How It Works, About, and the forms. A view opens over its tab, shows only an X at the top right, and goes back to the same place in that tab.
 - Views go one layer deep. A view never opens a second one on top: a link inside one swaps it, and the X still goes straight to the tab.
-- Popovers are for a question, a picker, or a short note. They open in the middle over a dim, blurred page that does not scroll. A note is two lines at most on a phone. `ask()` asks in one sentence, `askTitled()` has a title with a gray note, `pickBox()` holds the day and month pickers, and `streakBox()` is the streak and every goal.
+- Popovers are for a question, a picker, or a short note. They open in the middle over a dim, blurred page that does not scroll. A note is two lines at most on a phone. `ask()` is every question and message: a title, a gray note, and a button that repeats the title's action. The button is red only when nothing can undo it. A message about something that failed offers the next step when the app has one, `pickBox()` holds the day and month pickers, and `streakBox()` is the streak and every goal.
 - The buttons at the top right keep one order on every tab: the tab's own, the bell, then the flame, which never moves.
 - A table's title is the first label in its header line.
 - No contractions in labels or titles. They are fine in sentences.
@@ -152,7 +152,7 @@ Punch Card:
 - The views: Daily, Weekly (every 2 weeks and monthly too), Projects, and All. The choice is saved in `habitTree.view`. An orange underline marks Weekly or Projects when something in it is due soon, today only.
 - Daily shows the week's days so far, and Weekly the 3 weeks before. Today's column is shaded from top to bottom. A run of misses that still counts is orange for one and red for more.
 - Pays is what each hole pays, or what it paid. Past the month's full amount, that is $0.00.
-- A past day is locked, with gray holes. The pencil at the top right unlocks it, and turns into a check. A lock in its place means the month is paid.
+- A past day is locked, with gray holes. The pencil at the top right unlocks it, and turns into a check. The line under the bars says so without a second link, and a tap on a gray hole offers to edit the day. A lock in the pencil's place means the month is paid, and `paidText()` says whether it can still be unlocked.
 - "Due soon" means still open with 2 days left in the week, 3 in the 2 weeks, 5 in the month, or 7 in a project's due month.
 - A week, 2 weeks, or month counts once, toward the month that holds most of its days (`home()`), and stays open until it ends. Money follows the same rule.
 - A past day shows progress, notes, and totals as of that day. Names and due months are not kept by date, so edits to them show on past days too.
@@ -205,7 +205,7 @@ Settings:
 - The theme is saved in `habitTree.theme`, never in a backup. Without one, the app follows the device. Match Device is the default, and comes last.
 - Each kind of notification has its own row with a checkbox. `habitTree.muted` lists the ones that are off. Celebrations off (`habitTree.cheers`) stops the goal popover, not the shine.
 - How It Works and About are both drafts to be reviewed. Keep the guide true when a screen changes. About shows the version, what is new, where data is kept, and the font and icon credits.
-- An import keeps what it replaced in `habitTree.undo` for 3 days, so it can be undone. Undo sits under Import Backup as a sub-item. Every export and import has its own row, and shows the day it was last used beside the arrow (`habitTree.last-export` and so on). Erasing removes that copy too, and asks twice, with red buttons. The second one counts down three seconds before it works. If there is no room for it, the app says so and asks again.
+- An import keeps what it replaced in `habitTree.undo` for 3 days, so it can be undone. Undo sits under Import Backup as a sub-item. Every export and import has its own row, and shows the day it was last used beside the arrow (`habitTree.last-export` and so on). Erasing removes that copy too. It asks once, and its red button counts down three seconds before it works. If there is no room for it, the app says so and asks again.
 - Exports save a file. In the claude.ai preview they go through its `downloads` capability, which the artifact has to declare, and copy to the clipboard only if that is missing.
 - The spreadsheet is a CSV file with one row for each time a habit was due, misses included, and one for each finished task. Anything still open is left out. Its Earned column adds up to everything earned, and is left out with finance mode off. Text that starts like a formula gets an apostrophe in front.
 

@@ -4,13 +4,12 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 
 ## To settle in the redesign
 
-The new look is in the app on the `design-updates` branch, not on the live site. Punch Card, Plan, and the Dashboard are approved, along with the page each item opens. Settings is approved apart from its help pages and the erase question, both below.
+The new look is in the app on the `design-updates` branch, not on the live site. Punch Card, Plan, and the Dashboard are approved, along with the page each item opens. Settings is approved apart from its help pages, below.
 
-The order from here: finish reviewing the icons along the top and what each opens, update How It Works and About, brainstorm more ideas, build the ones that help or are easy, set up sign-in and storage, run the simulated users, review the code, then go live.
+The order from here: settle projects that follow each other, set up sign-in and storage, go through the ideas below and choose which ones the first version needs, build those, finish How It Works and About, run the simulated users, test on a phone, review the code, then go live. Ideas left for later become [GitHub issues](https://github.com/acalderhead/habit-tree/issues).
 
 - **The new feature date.** A new feature's notification shows for 30 days from the day set in `NEWS`. Set that day when the version goes live, or nobody sees it.
-- **How It Works and About.** Both are drafts. Review them once they are better written.
-- **The erase question.** Review its popover beside the app's other questions, such as archiving, importing, and marking a month as paid, so they all look and work alike.
+- **How It Works and About.** Both are drafts. Leave them until sign-in and storage work, possibly until beta testing, and finish them before the simulated users.
 - **Anything else.** Look over Plan once more for what this list misses.
 
 ## Before going live
@@ -38,6 +37,7 @@ The tests only simulate touch in Chromium, so these need a real phone. Add to th
 ## Open
 
 - **Guided tour.** On first use, a popover highlights one icon or card at a time and explains it. Build it near the end of the first final draft, once the other screens are done, since each change to a screen changes the tour. It can be left at any point. However it ends, finished or left early, the last step shows where to find it again: in Settings, under Help. While it runs, the screens show sample data, so a new person sees what the app looks like once it is in use. The sample never mixes with their own data and is gone when the tour ends.
+- **Start from sample data.** Offer a ready set of habits, groups, and a project that a new person can keep and change, instead of starting empty. Undecided: whether the guided tour's sample could be the same one, and whether it comes with any history.
 - **Keep the row of views in sight.** Punch Card, Plan, and the Dashboard each have a row of views under the date, which scrolls away. Keep it at the top of the screen while scrolling. Quick to add and quick to remove, so try it once more of the app is settled. Moving the row to the bottom, above the tabs, was considered and turned down: it is easier to mistap, takes space from every screen, and would come and go, since Settings has no views.
 - **Achievements page.** Collect milestones in one place, such as streaks, first steps from the guided tour (adding a first item, for example), and others still to be chosen. The goal popover already shows streaks and totals, so the page could keep a record of those moments.
 - **Retire or rethink suggestions.** When a habit has met its goal three months in a row, suggest retiring it. When one is missed consistently, suggest a new approach to the goal. The next month's draft, in Plan, is the natural place for both. Undecided: how many misses count as consistent.

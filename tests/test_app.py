@@ -259,7 +259,8 @@ def test_share_backup(new_app, server):
     assert app.page.locator("#ask").is_hidden()
     app.page.evaluate("window.fail = 'NotAllowedError'")
     app.click("[data-a=share]")
-    assert "Use Export Backup instead" in app.page.locator("#ask p").inner_text()
+    assert "Export it instead" in app.page.locator("#ask p").inner_text()
+    app.download("#ask [data-a=yes]")  # the button does it
     target = new_app()
     target.import_file(text.encode())
     target.click("[data-a=yes]")
@@ -675,7 +676,7 @@ def test_payouts(new_app, server):
     assert " ".join(app.page.locator("#note-pay").inner_text().split()) == "December Has Ended Pay yourself the $50.00 you earned. Mark Paid"
     app.click("[data-paid='2026-12']")
     asked = app.page.locator("#ask").inner_text()
-    assert "Mark December as Paid?" in asked and "You earned $50.00. This locks after Jan 8." in asked and "paid" not in app.stored()
+    assert "Mark December as Paid?" in asked and "You earned $50.00. This locks after January 8." in asked and "paid" not in app.stored()
     app.click("[data-a=yes]")
     assert app.stored()["paid"] == {"2026-12": {"amount": 50, "on": "2027-01-05"}} and app.page.locator("#note-pay").count() == 0
     app.dash("payouts")
@@ -698,7 +699,7 @@ def test_payouts(new_app, server):
     app.dash("payouts")
     assert rows()[1] == "Dec 2026 Paid Jan 5 $50.00"
     app.click("[data-paid='2026-12']")
-    assert "can't change" in toast() and "2026-12" in app.stored()["paid"] and app.page.locator("#ask").is_hidden()
+    assert "December is paid and locked." in toast() and "2026-12" in app.stored()["paid"] and app.page.locator("#ask").is_hidden()
 
     # nothing in a paid month can be edited
     app.view("day")
@@ -1893,7 +1894,7 @@ def test_undo_import(new_app, server):
     used = lambda: app.page.locator("[data-a=import] .m").inner_text()
     assert used() and app.page.locator("[data-a=export] .m").inner_text() == ""
     app.click("[data-a=undo]")
-    assert "will be removed" in app.page.locator("#ask p").inner_text()
+    assert "Anything since then is removed" in app.page.locator("#ask p").inner_text()
     app.click("[data-a=yes]")
     assert app.stored() == {**before, "mixed": True}
     app.click("[data-tab=settings]")
@@ -1915,14 +1916,14 @@ def test_undo_import_lasts_three_days(new_app, server):
 def test_erase_removes_the_import_copy(new_app, server):
     app = new_app(json.dumps(sample_state()))
     app.import_file(json.dumps({**sample_state(), "log": {}}).encode())
-    app.click("[data-a=yes]", "[data-tab=settings]", "[data-a=reset]", "[data-a=yes]")
-    assert len(app.stored()["habits"]) == 2 and "can't be undone" in app.page.locator("#ask p").inner_text()  # asks twice
+    app.click("[data-a=yes]", "[data-tab=settings]", "[data-a=reset]")
+    assert len(app.stored()["habits"]) == 2 and "can't be undone" in app.page.locator("#ask p").inner_text()
     sure = app.page.locator("#ask [data-a=yes]")
     assert sure.is_disabled() and sure.inner_text() == "Wait 3"
     app.page.wait_for_timeout(2500)
     assert sure.is_disabled() and sure.inner_text() == "Wait 1"
     app.page.wait_for_timeout(800)
-    assert sure.is_enabled() and sure.inner_text() == "Erase Everything"
+    assert sure.is_enabled() and sure.inner_text() == "Erase"
     app.click("[data-a=yes]")
     assert app.stored()["habits"] == [] and app.page.evaluate("localStorage.getItem('habitTree.undo')") is None
 
@@ -2043,7 +2044,7 @@ def test_add_says_what_is_missing(new_app, server):
     app.new_item()
     page.fill("[name=name]", "Half")
     page.click("[data-a=back]")
-    assert "Leave without adding Half?" in page.locator("#ask").inner_text()
+    assert "Leave Without Adding It?" in page.locator("#ask").inner_text()
     app.click("[data-a=yes]")
     assert len(app.stored()["habits"]) == 2
 
