@@ -23,12 +23,40 @@ The last two steps, in this order, so the code that gets reviewed is the code th
 
 The tests only simulate touch in Chromium, so these need a real phone. Add to the list whenever something can't be checked any other way.
 
+Start with the backup, because it protects everything after it.
+
+Your data:
+
+- **Sharing a backup.** Settings, Share Backup, then save it to Files or Drive. Open the file and check that it has text in it.
+- **Exporting a backup.** On an iPhone, try it from the home screen app. It may open the file instead of saving it, or do nothing.
+- **Importing a backup.** Import the file you shared, which ends in .txt, and the exported one, which ends in .json. Both should be selectable.
+- **Exporting the spreadsheet.** The share menu opens, and the file opens in Sheets or Excel.
+- **Keeping the data on an iPhone.** Safari can delete a site's data after 7 days without a visit. An app on the home screen should not have that limit. Leave the installed app unopened for more than a week, then check that everything is still there.
+
+Installing and updating:
+
+- **Installing.** Add the app to the home screen on both an iPhone and an Android phone, then check the icon, the name, and the layout.
+- **No connection.** Turn on airplane mode, then open the app and punch something. It is still there after closing and opening the app.
+- **Updating.** Leave the app open in the background while a new version goes live, then come back to it. It reloads by itself, but never while a form or popover is open.
+- **A new day.** Leave it open overnight. In the morning it shows the new day.
+
+Layout:
+
+- **The notch and the home bar.** Nothing sits under either one, at the top or behind the tabs.
+- **The keyboard.** Type in a habit's name, a note, the plan's total, and the search. The field stays in view, the page doesn't zoom, and the bottom button doesn't cover it.
+- **Large text.** Raise the phone's text size, then check that nothing is cut off.
+- **Dark mode.** With Match Device on, switch the phone between light and dark.
+
+Touch:
+
+- **Punching.** Circles respond to the first tap, and scrolling never punches one by accident.
+- **Reordering.** Drag the dots in All Items, including to the top and bottom edges. The page scrolls only when it should.
+- **Scrolling in popovers.** The page behind a popover stays still.
+- **Popovers in the middle.** Open and close the streak. It fades in over a dim, blurred page and fades back out. An older phone may show and hide it at once, which is fine.
+- **Android's back gesture.** Try it on an open item, a form, and a popover. Note what it does, because it may leave the app.
 - **Tapping away in Trends.** Tap a week in By Week, then tap blank space or plain text. The crosshair goes away and the note returns to its default. Try this on an iPhone first, because iPhones can ignore taps on anything that isn't a button.
 - **Scrolling with a week held.** Scroll up, down, and sideways. The week stays held, because only a tap lets go.
 - **Hitting the right week.** Each week is a narrow target. Check that a finger lands on the one it meant to.
-- **Popovers in the middle.** Open and close the streak. It fades in over a dim, blurred page and fades back out. An older phone may show and hide it at once, which is fine.
-- **Keeping the data on an iPhone.** Safari can delete a site's data after 7 days without a visit. An app on the home screen should not have that limit. Leave the installed app unopened for more than a week, then check that everything is still there.
-- **Installing.** Add the app to the home screen on both an iPhone and an Android phone, then check the layout and that it opens without a connection.
 
 ## Open
 
