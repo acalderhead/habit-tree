@@ -62,7 +62,7 @@ const MISSES = { daily: 5, weekly: 1 }, isMisses = x => isObj(x) && Object.keys(
 const isSteps = a => Array.isArray(a) && a.every(x => isObj(x) && isDay(x.on) && isObj(x.items) && Object.entries(x.items).every(([id, y]) => isId(id) && isObj(y) && ["n", "paid", "cap", "need", "up"].every(k => Number.isFinite(y[k])) && optional(y.lost, Number.isFinite)));
 const isPlans = o => isObj(o) && Object.entries(o).every(([m, x]) => isMonth(m) && isObj(x) && isParts(x.items) && isDay(x.on) && optional(x.amount, n => n > 0 && Number.isFinite(n)) && optional(x.tolerance, n => n >= 0 && n <= 50) && optional(x.misses, isMisses)
   && [x.from, x.until, x.fixed, x.changed].every(k => optional(k, isDay)) && optional(x.gone, isParts) && optional(x.spare, Number.isFinite) && optional(x.steps, isSteps) && optional(x.tasks, t => isObj(t) && Object.values(t).every(isIds)));
-const isDrafts = o => isObj(o) && Object.entries(o).every(([m, x]) => isMonth(m) && isObj(x) && optional(x.parts, isParts) && optional(x.add, isIds) && optional(x.out, isIds) && optional(x.amount, n => n >= 0 && Number.isFinite(n)) && optional(x.tolerance, n => n >= 0 && n <= 50) && optional(x.misses, isMisses) && optional(x.fix, f => typeof f === "boolean"));
+const isDrafts = o => isObj(o) && Object.entries(o).every(([m, x]) => isMonth(m) && isObj(x) && optional(x.parts, isParts) && optional(x.add, isIds) && optional(x.out, isIds) && optional(x.amount, n => n >= 0 && Number.isFinite(n)) && optional(x.tolerance, n => n >= 0 && n <= 50) && optional(x.misses, isMisses) && optional(x.fix, f => typeof f === "boolean") && optional(x.free, isIds) && optional(x.kept, k => isDrafts({ [m]: k })));
 const isPaid = p => isObj(p) && Object.entries(p).every(([m, x]) => /^\d{4}-\d{2}$/.test(m) && isObj(x) && Number.isFinite(x.amount) && isDay(x.on));
 const isReport = r => isObj(r) && optional(r.note, isText) && optional(r.pct, n => n >= 0 && n <= 100);
 const valid = s => isObj(s) && s.v === 1 && isObj(s.log) && Array.isArray(s.groups) && Array.isArray(s.habits)
@@ -83,11 +83,11 @@ const load = () => {
   localStorage.setItem(BAD, raw);
   return blank();
 };
-/* A question: a title, a gray note of two lines at most, and a button that names the action. It is red when nothing can undo it, and `wait` holds it for that many seconds. With no action it only informs. */
-let onYes = null;
-const ask = (title, note, label, yes, { bad, wait, no = "Cancel" } = {}) => {
-  onYes = yes; dialog.className = "cheer";
-  dialog.innerHTML = `<div class="stk"><h2>${esc(title)}</h2><p class="tip">${esc(note)}</p><div class="btns">${yes ? `<button class="btn" type="button" data-a="no">${no}</button>` : ""}<button class="btn p${bad ? " bad" : ""}" type="button" data-a="yes">${label || "OK"}</button></div></div>`;
+/* A question: a title, a gray note of two lines at most, and a button that names the action. It is red when nothing can undo it, and `wait` holds it for that many seconds. `also` is a second way to say yes, as [label, action], and stacks the buttons. With no action it only informs. */
+let onYes = null, onAlso = null;
+const ask = (title, note, label, yes, { bad, wait, also, no = "Cancel" } = {}) => {
+  onYes = yes; onAlso = also && also[1]; const cancel = yes ? `<button class="btn" type="button" data-a="no">${no}</button>` : ""; dialog.className = "cheer";
+  dialog.innerHTML = `<div class="stk"><h2>${esc(title)}</h2><p class="tip">${esc(note)}</p><div class="btns${also ? " tall" : ""}">${also ? "" : cancel}<button class="btn p${bad ? " bad" : ""}" type="button" data-a="yes">${label || "OK"}</button>${also ? `<button class="btn" type="button" data-a="also">${also[0]}</button>${cancel}` : ""}</div></div>`;
   if (!dialog.open) dialog.showModal();
   const b = dialog.querySelector(".p"), count = n => { b.disabled = n > 0; b.textContent = n ? `Wait ${n}` : label; if (n) setTimeout(() => { if (b.isConnected && dialog.open) count(n - 1); }, 1000); };
   if (wait) count(wait);
@@ -149,6 +149,8 @@ const phase = m => {
   const p = planOf(m); if (!p.amount || m > thisMonth() || today() <= lastFree(m)) return "free";
   return ((S.drafts || {})[m] || {}).fix ? "fix" : "locked";
 };
+/* The projects joining a locked month because the one before them was finished. Each comes in as a free fix: the month is recalculated, but only their own weights can change. What else was waiting is set aside in `kept`. */
+const joining = m => ((S.drafts || {})[m] || {}).free;
 /* the first day that counts, for a plan or for one about to be made */
 const countsFrom = m => (planOf(m) || {}).from || (finance() && !committed(m) && isLate(m) ? today() : m + "-01");
 const daysLeftIn = m => daysIn(m) - +countsFrom(m).slice(8) + 1;
@@ -284,7 +286,7 @@ const draftOf = (m, plain) => {
   /* once a month is locked, something new is only tracked, and something that was in it before gets its weight back */
   const parts = hs.map(h => (shut ? undefined : (d.parts || {})[h.id]) ?? partIn(p, h.id) ?? (shut ? 0 : weightOf(h)));
   const amount = (shut ? undefined : d.amount) ?? (p && p.amount) ?? usualTotal(m), gone = Object.keys((p && p.gone) || {}), kept = how === "fix" ? S.habits.filter(h => gone.includes(h.id) && !hs.includes(h)).reduce((t, h) => t + upTo(h, m), 0) : 0;
-  const x = { m, p, how, hs, parts, out, amount: cents(amount), misses: (shut ? undefined : d.misses) || missesIn(m), amounts: split(Math.max(0, amount - kept), parts), gone: S.habits.filter(h => gone.includes(h.id) && !hs.includes(h)), waiting: p ? pool.filter(h => !hs.includes(h) && !out.includes(h.id) && !gone.includes(h.id)) : [] };
+  const x = { m, p, how, free: joining(m), hs, parts, out, amount: cents(amount), misses: (shut ? undefined : d.misses) || missesIn(m), amounts: split(Math.max(0, amount - kept), parts), gone: S.habits.filter(h => gone.includes(h.id) && !hs.includes(h)), waiting: p ? pool.filter(h => !hs.includes(h) && !out.includes(h.id) && !gone.includes(h.id)) : [] };
   /* what was committed keeps its amounts */
   if (p && p.amount && !plain && (shut || !changed(x))) x.amounts = shut && changed(x) ? after(m, () => hs.map(h => upTo(h, m))) : hs.map(h => upTo(h, m));
   return x;
@@ -293,7 +295,7 @@ const draftOf = (m, plain) => {
 const after = (m, look) => { const real = S; S = JSON.parse(JSON.stringify(S)); try { commit(m); return look(); } finally { S = real; } };
 const itemsOf = x => Object.fromEntries(x.hs.map((h, i) => [h.id, x.parts[i]]));
 const changed = x => { const list = o => JSON.stringify(Object.entries(o).sort()); return !!x.p && (x.amount !== (x.p.amount || 0) || list(x.misses) !== list(missesIn(x.m)) || list(itemsOf(x)) !== list(x.p.items)); };
-const dropDraft = m => { const all = { ...S.drafts }; delete all[m]; if (Object.keys(all).length) S.drafts = all; else delete S.drafts; };
+const dropDraft = m => { const all = { ...S.drafts }, kept = (all[m] || {}).kept; if (kept) all[m] = kept; else delete all[m]; if (Object.keys(all).length) S.drafts = all; else delete S.drafts; };
 const setDraft = (m, patch) => { S.drafts = { ...S.drafts, [m]: { ...(S.drafts || {})[m], ...patch } }; const x = draftOf(m); if (x.p && !((S.drafts || {})[m] || {}).fix && !changed(x) && !x.out.length) dropDraft(m); save(); };
 /* put an item in the draft, or take it out */
 const stage = (m, id) => {
@@ -310,14 +312,14 @@ const commit = (m, whole) => {
     h.bonus = { ...h.bonus, [m]: { amount: x.amounts[i] } };
     if (weightIn(x.parts[i]) !== weightOf(h) && (weightIn(x.parts[i]) || h.id in set)) h.priority = weightIn(x.parts[i]); /* the weight carries over to the next month, a boost does not */
     /* an item put in belongs to the plan from its start, so earlier days can be filled in */
-    if (!candidates(m).includes(h) || (old && !(h.id in old.items))) setStart(h, from || m + "-01");
+    if (!candidates(m).includes(h) || (old && !(h.id in old.items))) setStart(h, x.free ? today() : from || m + "-01");
   });
   /* what an earlier change took out keeps what it earned */
   const gone = Object.fromEntries(x.gone.map(h => [h.id, old.gone[h.id]])), held = Object.fromEntries(x.gone.map(h => { const paid = upTo(h, m); return [h.id, { n: 0, paid, cap: 0, need: 1, up: paid }]; }));
   if (m >= now) S.habits.filter(h => x.out.includes(h.id)).forEach(h => leave(h, m));
   S.plans = { ...S.plans, [m]: { ...(x.amount ? { amount: x.amount } : {}), misses: x.misses, items: itemsOf(x), on: (old && old.amount && old.on) || today(), until: first ? (isLate(m) ? today() : m + GRACE) : old.until,
-    ...(from ? { from } : {}), ...(x.gone.length ? { gone, steps: [{ on: m + "-01", items: held }] } : {}), ...(x.how === "fix" ? { fixed: today() } : old && old.fixed ? { fixed: old.fixed } : {}),
-    tasks: Object.fromEntries(x.hs.filter(isOkr).map(h => [h.id, monthTasks(h, m).filter(t => !from || !t.done || t.done >= from).map(t => t.id)])) } };
+    ...(from ? { from } : {}), ...(x.gone.length ? { gone, steps: [{ on: m + "-01", items: held }] } : {}), ...(x.how === "fix" && !x.free ? { fixed: today() } : old && old.fixed ? { fixed: old.fixed } : {}),
+    tasks: Object.fromEntries(x.hs.filter(isOkr).map(h => [h.id, x.free && !x.free.includes(h.id) && (old.tasks || {})[h.id] || monthTasks(h, m).filter(t => !from || !t.done || t.done >= from).map(t => t.id)])) } };
   dropDraft(m);
 };
 /* one already in the next month's plan comes back on its first day */
@@ -352,7 +354,23 @@ const revise = (m, x) => {
   S.plans = { ...S.plans, [m]: { ...p, items, gone, steps, spare, changed: t } }; dropDraft(m);
 };
 /* archiving or pausing an item takes it out of this month's plan by the same rules, whatever else is waiting */
-const takeOut = id => { [thisMonth(), nextMonth()].filter(m => committed(m) && id in planOf(m).items).forEach(m => { const kept = (S.drafts || {})[m]; S.drafts = { ...S.drafts, [m]: { out: [id] } }; commit(m); if (kept) S.drafts = { ...S.drafts, [m]: { ...kept, out: (kept.out || []).filter(x => x !== id), add: (kept.add || []).filter(x => x !== id) } }; }); };
+const takeOut = id => { unjoin(thisMonth(), id); [thisMonth(), nextMonth()].filter(m => committed(m) && id in planOf(m).items).forEach(m => { const kept = (S.drafts || {})[m]; S.drafts = { ...S.drafts, [m]: { out: [id] } }; commit(m); if (kept) S.drafts = { ...S.drafts, [m]: { ...kept, out: (kept.out || []).filter(x => x !== id), add: (kept.add || []).filter(x => x !== id) } }; }); };
+/* a project that was joining stays out after all */
+const unjoin = (m, id) => { const free = joining(m); if (!free || !free.includes(id)) return; const rest = free.filter(x => x !== id); if (rest.length) setDraft(m, { free: rest, add: rest }); else { dropDraft(m); save(); } };
+/* ---------- projects that follow each other ---------- */
+const nextOf = id => S.habits.find(y => y.follows === id), beforeOf = h => S.habits.find(y => y.id === h.follows);
+/* what a project can come after: one still open that nothing else follows. Leaving out what already comes after it keeps the order a single line. */
+const canFollow = x => { const later = []; for (let y = x.id && nextOf(x.id); y; y = nextOf(y.id)) later.push(y); return S.habits.filter(y => isOkr(y) && y !== x && (y.id === x.follows || (!y.archived && !complete(y, today()) && !later.includes(y) && !nextOf(y.id)))); };
+/* the next project, if it's still waiting to start */
+const readyNext = h => { const y = nextOf(h.id); return y && isIdea(y) && ![thisMonth(), nextMonth()].some(m => (((S.drafts || {})[m] || {}).add || []).includes(y.id)) ? y : null; };
+const openPlan = () => { planMonth = thisMonth(); planView = "month"; goTab("month"); };
+const join = id => { const m = thisMonth(), d = (S.drafts || {})[m], free = [...(joining(m) || []), id]; S.drafts = { ...S.drafts, [m]: joining(m) ? { ...d, free, add: free } : { fix: true, free, add: free, ...(d ? { kept: d } : {}) } }; save(); openPlan(); };
+/* finishing a project offers the next one. Nothing starts by itself, because it changes what was committed to. */
+const offerNext = h => {
+  const y = readyNext(h), m = thisMonth(), ahead = nextMonth(); if (!y) return;
+  if (!finance() || !(phase(m) === "locked" || joining(m))) return ask(`${h.name} Is Complete`, `${y.name} is next. Add it to ${monthName(m)}'s plan to start.`, "Add to Plan", () => { stage(m, y.id); openPlan(); }, { no: "Not Now" });
+  ask(`${h.name} Is Complete`, `${y.name} is next. Starting it now doesn't use your plan fix.`, "Start Now", () => join(y.id), { no: "Not Now", also: [`Start in ${monthName(ahead)}`, () => { stage(ahead, y.id); render(); toast(committed(ahead) ? `Commit ${monthName(ahead)} again to keep it.` : `Added to ${monthName(ahead)}.`); }] });
+};
 const trial = m => after(m, () => cents(earnedIn(m)));
 /* a finished month is history, even if nobody committed to it */
 const planOpen = m => m >= thisMonth();
@@ -582,7 +600,7 @@ const tally = hs => { const all = hs.flatMap(holes); return `${all.filter(Boolea
 const hasMoney = () => finance() && S.habits.some(h => h.bonus || h.value);
 /* the month that needs a plan: the next one from 3 days before it starts, or this one */
 /* changes to this month that still need a commit. After the lock, ones to weights or the total are gone. */
-const waitingOn = () => { const m = thisMonth(), how = phase(m); if (S.sample || !(S.drafts || {})[m] || !["free", "fix", "locked"].includes(how) || !committed(m)) return ""; const x = draftOf(m); return how === "fix" ? "fix" : changed(x) || x.out.length ? "changes" : ""; };
+const waitingOn = () => { const m = thisMonth(), how = phase(m); if (S.sample || !(S.drafts || {})[m] || !["free", "fix", "locked"].includes(how) || !committed(m)) return ""; const x = draftOf(m); return how === "fix" && !x.free ? "fix" : changed(x) || x.out.length ? "changes" : ""; };
 const toPlan = () => { const now = thisMonth(), ahead = nextMonth(); return S.sample ? null : today() >= opensOn(ahead) && !committed(ahead) && candidates(ahead).length ? ahead : !committed(now) && candidates(now).length ? now : null; };
 const planWhy = m => !finance() ? "Choose what you'll work on." : isLate(m) ? "Nothing you check off earns until you commit." : `Commit by ${longDay(m + GRACE)} to count the whole month.`;
 const noPlan = () => { const m = toPlan(), w = waitingOn(); if (w) return `<div class="fl rv"><span>${w === "fix" ? `${monthName(thisMonth())}'s fix is not finished.` : `${monthName(thisMonth())} has changes to commit.`}<small>${w === "fix" ? "Nothing changes until you commit it." : phase(thisMonth()) === "free" && finance() ? `Commit them by ${lastFree(thisMonth()) === today() ? "midnight" : longDay(lastFree(thisMonth()))}.` : "Nothing changes until you commit them."}</small></span><button class="btn p" type="button" data-a="plan" data-m="${thisMonth()}">Open Plan</button></div>`; return m ? `<div class="fl rv"><span>${monthName(m)} is not committed.<small>${planWhy(m)}</small></span><button class="btn p" type="button" data-a="plan" data-m="${m}">Open Plan</button></div>` : ""; };
@@ -664,6 +682,7 @@ const orderList = () => {
   const all = topGroups(), n = level === "item" ? howMany(live.length) : (k => `${k} ${level === "top" ? "Group" : "Subgroup"}${k === 1 ? "" : "s"}`)(level === "top" ? all.length : groups().length - all.length);
   return `${hint("Drag the dots to move anything.")}<div class="tb ideas items moving at-${level}"><div class="r cols"><span id="where">${n}</span><span></span><span>${level === "item" ? "Cadence" : ""}</span><span></span></div>${all.map(g => `<div class="tree" data-row="${g.id}" data-kind="top"><div class="g"><span>${esc(g.name)}</span>${dots(g, "top")}</div><div class="kids" data-in="${g.id}">${[...its(g).map(h => [h.order, item(h)]), ...subsOf(g).filter(x => !x.archived).map(x => [x.order, sub(x)])].sort((a, b) => a[0] - b[0]).map(x => x[1]).join("")}</div></div>`).join("")}</div>`;
 };
+const waitsOn = h => { const y = beforeOf(h); return y && isIdea(h) && !y.archived && !complete(y, today()) ? `<small>After ${esc(y.name)}</small>` : ""; };
 const itemsList = x => {
   if (reordering) return orderList();
   const can = planOpen(x.m), hs = listed(x), name = monthName(x.m), col = `<div class="r cols"><span>${howMany(hs.length)}</span><span>${shown === "archived" ? "" : "Since"}</span><span>Cadence</span><span>${shown === "archived" ? "" : fmt(x.m + "-01", { month: "short" })}</span></div>`;
@@ -671,8 +690,8 @@ const itemsList = x => {
   const bare = g => !find && !often && (shown === "all" ? !g.archived && emptyGroup(g) : shown === "archived" && !!g.archived);
   if (!hs.length && !S.groups.some(bare)) return `${hint(" ")}<div class="tb ideas items">${col}</div><div class="none"><b>${find || often ? "No Matches" : shown === "month" ? `Nothing in ${name}` : `No ${shown === "ideas" ? "Ideas" : "Archived Items"}`}</b><p>${find || often ? "Try a shorter search or a different filter." : shown === "archived" ? "Items you archive are kept here." : shown === "month" ? "Items you put in this month show here." : "Tap Add to save a habit or project."}</p></div>`;
   const row = h => { const on = x.hs.includes(h), at = openSpan(h);
-    return `<div class="r"><button type="button" class="nm" data-edit="${h.id}">${esc(h.name)}</button><span class="sub">${at && shown !== "archived" ? short(at.from) : ""}</span>${cadCol(h)}${shown === "archived" ? `<button class="lk" type="button" data-unarch="${h.id}" data-kind="habit">Restore</button>` : can ? on || plannable(h, x.m) ? `<button type="button" class="mk" data-stage="${h.id}" aria-pressed="${on}" aria-label="${esc(h.name)} in ${name}">${markOf(x, h, on)}</button>` : "<span></span>" : on ? `<span class="mk" aria-pressed="true">${bx(true)}</span>` : "<span></span>"}</div>`; };
-  return `${hint(`Tap a name to edit${!can || shown === "archived" ? "" : x.how === "locked" && finance() ? ". New items are only tracked" : x.how === "fix" ? ". Items you add now can earn" : " or a circle to plan"}.`)}<div class="tb ideas items${can ? "" : " shut"}">${col}${trees(hs, row, undefined, bare).replace(/data-g="/g, 'data-gedit="')}</div>`;
+    return `<div class="r"><button type="button" class="nm" data-edit="${h.id}">${esc(h.name)}${waitsOn(h)}</button><span class="sub">${at && shown !== "archived" ? short(at.from) : ""}</span>${cadCol(h)}${shown === "archived" ? `<button class="lk" type="button" data-unarch="${h.id}" data-kind="habit">Restore</button>` : can ? on || plannable(h, x.m) ? `<button type="button" class="mk" data-stage="${h.id}" aria-pressed="${on}" aria-label="${esc(h.name)} in ${name}">${markOf(x, h, on)}</button>` : "<span></span>" : on ? `<span class="mk" aria-pressed="true">${bx(true)}</span>` : "<span></span>"}</div>`; };
+  return `${hint(`Tap a name to edit${!can || shown === "archived" ? "" : (x.how === "locked" || x.free) && finance() ? ". New items are only tracked" : x.how === "fix" ? ". Items you add now can earn" : " or a circle to plan"}.`)}<div class="tb ideas items${can ? "" : " shut"}">${col}${trees(hs, row, undefined, bare).replace(/data-g="/g, 'data-gedit="')}</div>`;
 };
 /* ---------- drag to reorder ---------- */
 /* the order is read back from the page: the names in one list, with the moved one where its space is */
@@ -740,10 +759,10 @@ document.addEventListener("keydown", e => {
 const planList = x => {
   if (planView === "ideas") return itemsList(x);
   const can = planOpen(x.m), name = monthName(x.m), i = h => x.hs.indexOf(h), pay = finance();
-  const row = h => { const parts = x.parts[i(h)], amount = x.amounts[i(h)], off = can && x.how !== "locked" ? "" : "disabled", label = esc(h.name);
+  const row = h => { const parts = x.parts[i(h)], amount = x.amounts[i(h)], off = can && x.how !== "locked" && (!x.free || x.free.includes(h.id)) ? "" : "disabled", label = esc(h.name);
     return `<div class="r">${planName(h)}${pay ? `${CHOICES.map(w => `<button type="button" class="wt" data-wt="${h.id}" data-v="${w}" ${off} aria-pressed="${parts !== null && weightIn(parts) === w}" aria-label="${label}, weight ${w}"></button>`).join("")}${parts === 0 ? "<i></i>" : `<button type="button" class="wt bo" data-wt="${h.id}" data-v="boost" ${off} aria-pressed="${!!parts && isBoosted(parts)}" aria-label="Boost ${label}"></button>`}<span class="amt" data-amt="${h.id}">${parts !== 0 && (x.amount || !can) ? money(amount) : ""}</span>` : ""}</div>`; };
   const side = hs => pay && (x.amount || !can) ? `<span class="m n">${money(hs.reduce((t, h) => t + x.amounts[i(h)], 0))}</span>` : "";
-  return `${hint(can ? x.how === "fix" ? `Fixing ${name}. Add or remove in <button type="button" data-pick="plan" data-v="ideas">All Items</button>.` : `${x.how === "locked" && pay ? "Weights are locked. Add or remove in" : "Add or remove items in"} <button type="button" data-pick="plan" data-v="ideas">All Items</button>.` : `${name} is ${paidOn(x.m) ? "paid" : "over"}, so it can't change.`)}${x.hs.length ? `<div class="tb ${pay ? "weights" : "plain"}${can && x.how !== "locked" ? "" : " shut"}" style="--aw:${fitAmounts(x.amounts)}px"><div class="r cols">${pay ? `<span>${x.hs.length} ${x.hs.length === 1 ? "Item" : "Items"}</span>${CHOICES.map(w => `<i>${w}×</i>`).join("")}<i class="bo">Boost</i><span>${can ? "Up To" : "Earned"}</span>` : `<span>${x.hs.length} ${x.hs.length === 1 ? "Item" : "Items"}</span>`}</div>${trees(x.hs, row, side)}</div>`
+  return `${hint(can ? x.free ? `Choose the new ${x.free.length > 1 ? "projects' weights" : "project's weight"}, then commit.` : x.how === "fix" ? `Fixing ${name}. Add or remove in <button type="button" data-pick="plan" data-v="ideas">All Items</button>.` : `${x.how === "locked" && pay ? "Weights are locked. Add or remove in" : "Add or remove items in"} <button type="button" data-pick="plan" data-v="ideas">All Items</button>.` : `${name} is ${paidOn(x.m) ? "paid" : "over"}, so it can't change.`)}${x.hs.length ? `<div class="tb ${pay ? "weights" : "plain"}${can && x.how !== "locked" ? "" : " shut"}" style="--aw:${fitAmounts(x.amounts)}px"><div class="r cols">${pay ? `<span>${x.hs.length} ${x.hs.length === 1 ? "Item" : "Items"}</span>${CHOICES.map(w => `<i>${w}×</i>`).join("")}<i class="bo">Boost</i><span>${can ? "Up To" : "Earned"}</span>` : `<span>${x.hs.length} ${x.hs.length === 1 ? "Item" : "Items"}</span>`}</div>${trees(x.hs, row, side)}</div>`
     : `<div class="none"><b>Nothing in ${name}${can ? " Yet" : ""}</b>${can ? `<p>Choose from All Items, or add something new.</p>${NEW_BTN}` : ""}</div>`}
   ${x.out.length ? `<div class="tb ideas wait"><div class="r cols"><span>${x.out.length} to Remove<em>Tap a circle to keep ${x.out.length === 1 ? "it" : "them"}.</em></span><span>${name.slice(0, 3)}</span></div>${trees(S.habits.filter(h => x.out.includes(h.id)), h => ideaRow(x)(h).replace('class="bx"', `class="bx${isIn(x, h) ? " wait1" : ""}"`))}</div>` : ""}
   ${(x.gone || []).length ? `<div class="tb gone"><div class="r cols"><span>${x.gone.length} Removed</span><span>${pay ? "Earned" : ""}</span></div>${trees(x.gone, h => `<div class="r">${planName(h)}<span class="amt">${pay ? money(upTo(h, x.m)) : ""}</span></div>`)}</div>` : ""}
@@ -767,7 +786,7 @@ const planFoot = x => {
   if (how === "new" && today() < opensOn(m)) return `${count}${tip(`You can commit to ${name} starting ${longDay(opensOn(m))}.`)}`;
   const was = pay && m <= thisMonth() && p && p.amount ? cents(earnedIn(m)) : 0, will = pay && m <= thisMonth() && x.amount ? trial(m) : 0, sure = pay && "Ensure all weights and values are set before committing.";
   if (how === "locked") return `${pay && x.out.length ? line(`Earned so far: ${money(was)}. This won't change.`) : ""}${pay ? tip(n["Track Only"] && `New items can earn starting in ${nextName(m)}.`, n["Track Only"] && !p.fixed && "This doesn't use your plan fix.") : ""}${count}${two(0, "Undo Changes", "Commit Changes")}`;
-  if (how === "fix") return `${moved ? line(was === will ? `Earned so far: ${money(was)}. This won't change.` : `Earned so far: ${money(was)} becomes ${money(will)}`) : ""}${tip(moved ? `This is your one fix for ${name}.` : "Change anything, then commit the fix.")}${moved ? count : ""}${two(0, "Cancel Fix", moved && "Commit Fix")}`;
+  if (how === "fix") return `${moved ? line(was === will ? `Earned so far: ${money(was)}. This won't change.` : `Earned so far: ${money(was)} becomes ${money(will)}`) : ""}${tip(x.free ? "This doesn't use your plan fix." : moved ? `This is your one fix for ${name}.` : "Change anything, then commit the fix.")}${moved ? count : ""}${x.free ? two(0, "Undo Changes", "Commit Changes") : two(0, "Cancel Fix", moved && "Commit Fix")}`;
   const money_ = was === will ? "" : p && p.amount ? `Earned so far: ${money(was)} becomes ${money(will)}` : isLate(m) ? `Already done this week and month: ${money(will)}` : `Done so far earns ${money(will)}`;
   return `${money_ ? line(money_) : ""}${tip(sure, open)}${count}${p && p.amount ? two(0, "Undo Changes", "Commit Changes") : `<button class="btn p" type="button" data-a="commit">Commit to ${name}</button>`}`;
 };
@@ -776,7 +795,7 @@ const planData = () => planOpen(planMonth) ? draftOf(planMonth) : pastOf(planMon
 const set = (label, note, value) => `<div class="mt set"><span class="nm">${label}${note ? `<small>${note}</small>` : ""}</span>${value}</div>`;
 const planningTab = () => {
   const now = thisMonth(), first = firstDay().slice(0, 7), last = nextMonth(); if (!planMonth || planMonth < first || planMonth > last) planMonth = now;
-  const m = planMonth, x = planData(), open = planOpen(m), can = open && x.how !== "locked", late = open && finance() && x.how === "new" && isLate(m), d = (S.drafts || {})[m] || {}, left = daysLeftIn(m), days = daysIn(m + "-01"), got = open ? 0 : cents(earnedIn(m));
+  const m = planMonth, x = planData(), open = planOpen(m), can = open && x.how !== "locked" && !x.free, late = open && finance() && x.how === "new" && isLate(m), d = (S.drafts || {})[m] || {}, left = daysLeftIn(m), days = daysIn(m + "-01"), got = open ? 0 : cents(earnedIn(m));
   return `${arrows("data-mo", ["Month before", m > first], ["Month after", m < last], `<button type="button" class="d" data-a="months" aria-label="${fmt(m + "-01", { month: "long", year: "numeric" })}. Choose a month"><b>${fmt(m + "-01", { month: "long", year: "numeric" })}</b>${DOWN}</button>`, `<button type="button" class="back${m > now ? " flip" : ""}" data-pm="${now}" aria-label="Back to this month" ${m === now ? "disabled" : ""}>${TO_NOW}</button>`)}
   ${pick("plan", "Show", [["month", "Commitment"], ["ideas", "All Items"]], planView)}
   ${planView === "ideas" ? `${showPick(m)}${itemsHead()}` : `${finance() ? set(open ? `Total for ${monthName(m)}` : `Earned in ${monthName(m)}`, late && d.amount === undefined && x.amount ? `Suggested for the ${left === 1 ? "day" : `${left} days`} left` : "", can ? field("total", x.amount ? money(x.amount) : "", `Total for ${monthName(m)}`, `inputmode="decimal" placeholder="$0.00"`) : open ? `<span>${money(x.amount)}</span>` : `<span>${money(got)}${x.amount ? ` <span class="m">of ${money(x.amount)}</span>` : ""}</span>`) : ""}
@@ -1010,7 +1029,7 @@ const itemView = (h, from = "progress") => {
   const x = okr ? taskCount(h, k) : ahead ? { n: 0, of: timesIn(h, m) } : doneBy(h, k), p = ahead ? { got: 0, pool: 0 } : monthStats(k, [h]), plan = planOf(m), own = planning ? planPart(h) : { part: finance() && plan ? plan.items[id] : undefined, pace: okr ? payTasks(h, m).length ? paceOf(h, m, payTasks(h, m).length) : null : paceOf(h, m, fullCount(h, k)) };
   const pool = own.amount || (planning && planOpen(m) ? 0 : p.pool), cash = finance() && pool, out = planning && own.note, unit = n => `${n} ${UNIT[cadence(h)]}${n === 1 ? "" : "s"}`, [run, best] = okr ? [] : runOf(h);
   const past = okr ? [] : turns(h, add(weekStart(today()), -7 * (YEAR - 1))).filter(t => t !== null), worked = Object.keys(S.log).filter(d => done(d, id)).length, list = okr ? tasksOn(h, k) : [];
-  const g = S.groups.find(y => y.id === h.groupId), next = S.habits.find(y => y.follows === id), prev = S.habits.find(y => y.id === h.follows), link = y => `<button class="lk" type="button" data-h="${y.id}">${esc(y.name)}</button>`, [check, locked] = from === "today" && live ? markRow(h) : [], note = own.note || locked;
+  const g = S.groups.find(y => y.id === h.groupId), next = nextOf(id), prev = beforeOf(h), link = y => `<button class="lk" type="button" data-h="${y.id}">${esc(y.name)}</button>`, [check, locked] = from === "today" && live ? markRow(h) : [], note = own.note || locked;
   const head = dashed ? arrows("data-dm", ["Month before", m > first], ["Month after", m < now], monthButton(m), nowButton(m)) : `<div class="day"><b class="d solo">${planning ? fmt(m + "-01", { month: "long", year: "numeric" }) : day === today() ? "Today" : fmt(day, { weekday: "long", month: "long", day: "numeric" })}</b></div>`;
   const table = (title, rows) => `<div class="tb"><div class="r cols"><h2>${title}</h2></div>${rows.filter(Boolean).map(([a, b]) => `<div class="r"><span>${a}</span><span>${b}</span></div>`).join("")}</div>`;
   const setup = [okr ? ["Due", h.due ? dueText(h) : "None"] : ["How Often", h.spans && !h.cadence && st === "off" ? "Not set" : CADENCE[cadence(h)][0]], own.part !== undefined && ["Weight", weightText(own.part)], own.part && cash && own.pace && [okr ? "Each Task" : "Each Time", rate(...own.pace)], g && ["Group", esc(g.name)], h.area && ["Area", esc(h.area)], ["Started", fmt(h.created, { month: "short", day: "numeric", year: "numeric" })]];
@@ -1020,9 +1039,9 @@ const itemView = (h, from = "progress") => {
   ${dashed ? "" : `<div class="btns"><button class="btn" type="button" data-edit="${id}">Edit</button>${own.act || check || ""}</div>${note ? `<p class="tip under">${note}</p>` : ""}${from === "today" && live ? noteBox(h) : ""}`}
   ${dashed ? list.length ? `<div class="sh"><h2>Tasks</h2></div>${factRows(list.map(t => [esc(t.name), taskDone(t, k) ? `Done ${short(t.done)}` : "Open"]))}` : "" : okr && (live || planning) ? taskBlock(h) : ""}
   ${from === "today" ? planNote(h) : ""}
-  ${from === "today" && okr && st === "full" && next && !activeOn(next, today()) ? `<div class="sec"><p class="tip">Next: ${esc(next.name)}</p><button class="btn p" type="button" data-a="addplan" data-id="${next.id}">Add to Plan</button></div>` : ""}
+  ${from === "today" && okr && st === "full" && readyNext(h) ? `<div class="sec"><p class="tip">${esc(next.name)} is next.</p><button class="btn p" type="button" data-a="next" data-id="${id}">Add to Plan</button></div>` : ""}
   ${worked ? `<div class="sh"><h2>By Day</h2><span>${okr ? `Worked on ${days(worked)}` : past.length ? `Done ${past.filter(Boolean).length} of ${unit(past.length)}` : ""}</span></div>${okr ? heat(id) : heat(id, false, (_, weeks) => monthBars(weeks, h))}` : ""}
-  <div class="sides">${table("Setup", setup)}${table("Results", results)}</div>${prev || next ? factRows([prev && ["Follows", link(prev)], next && ["Followed By", link(next)]]) : ""}${pastNotes(h, from === "today" && live, planning ? today() : k)}`;
+  <div class="sides">${table("Setup", setup)}${table("Results", results)}</div>${prev || next ? factRows([prev && ["Comes After", link(prev)], next && ["Comes Before", link(next)]]) : ""}${pastNotes(h, from === "today" && live, planning ? today() : k)}`;
 };
 /* a group lists what is in it */
 const groupView = g => {
@@ -1180,6 +1199,7 @@ const setOn = (k, v) => {
     if (v === "new") { onPage.newGroup = k; return typeIn("group"); }
     const top = headOf(x), to = k === "sub" ? v || top.id : top && top.id === v ? x.groupId : v; v = to;
     if (x.groupId !== v) { x.groupId = v; x.order = S.habits.length + S.groups.length; } }
+  if (k === "follows") { if (v) x.follows = v; else delete x.follows; }
   if (k === "inside") { if (v) x.parent = v; else delete x.parent; x.order = S.habits.length + S.groups.length; }
   if (k === "cadence") {
     if (!onPage.id) x.cadence = v;
@@ -1210,10 +1230,10 @@ const addIt = () => {
   if (!okr && !x.cadence) { toast("Choose how often first."); return openMenu("cadence"); }
   if (!x.to) { toast("Choose where to put it first."); return window.scrollTo(0, document.body.scrollHeight); }
   if (okr) addTask1(); const now = x.to === "now", m = thisMonth(), how = phase(m), h = { id: uid(), name, groupId: x.groupId, value: 0, order, archived: false, created: today(), spans: now ? [{ from: today() }] : [], ...about, ...(okr ? { kind: "okr" } : { cadence: x.cadence }) };
-  if (okr && x.tasks.length) h.tasks = x.tasks; if (okr && x.due) h.due = x.due;
+  if (okr && x.tasks.length) h.tasks = x.tasks; if (okr && x.due) h.due = x.due; if (okr && x.follows) h.follows = x.follows;
   S.habits.push(h); if (x.to === "next") stage(nextMonth(), h.id);
-  if (now && how === "locked") { h.bonus = { [m]: { amount: 0 } }; S.plans[m].items[h.id] = 0; }
-  if (now && ["free", "fix"].includes(how) && finance()) stage(m, h.id);
+  if (now && (how === "locked" || joining(m))) { h.bonus = { [m]: { amount: 0 } }; S.plans[m].items[h.id] = 0; }
+  if (now && ["free", "fix"].includes(how) && !joining(m) && finance()) stage(m, h.id);
   save(); goTab(from); added(h, x.to);
 };
 /* a task can be added again once the first one is done */
@@ -1245,13 +1265,14 @@ const kindPick = () => onPage.id ? "" : pick("kind", "What to add", [["habit", "
 const itemPage = () => {
   const x = onIt(), id = onPage.id, okr = isOkr(x), g = headOf(x), sub = S.groups.find(y => y.id === x.groupId && y !== g), on = id && openSpan(x), often = id ? x.next ? x.next.cadence : cadence(x) : x.cadence, m = thisMonth(), how = phase(m), starts = fmt(nextMonth() + "-01", { month: "long", day: "numeric" });
   const tasks = (x.tasks || []).filter(t => !t.gone);
-  const note = !x.to ? "Required" : x.to === "ideas" ? "Start it whenever you're ready." : x.to === "next" ? `It's added to your plan for ${monthName(nextMonth())}.` : !finance() || how === "new" ? `It's added to your plan for ${monthName(m)}.` : how === "locked" ? `It's only tracked until ${monthName(nextMonth())}.` : "It can earn once you commit the change.";
+  const note = !x.to ? "Required" : x.to === "ideas" ? "Start it whenever you're ready." : x.to === "next" ? `It's added to your plan for ${monthName(nextMonth())}.` : !finance() || how === "new" ? `It's added to your plan for ${monthName(m)}.` : how === "locked" || joining(m) ? `It's only tracked until ${monthName(nextMonth())}.` : "It can earn once you commit the change.";
   return `${formHint()}${kindPick()}<div class="settings">${section("Details", [
     typed1("name", "Name", x.name),
     onPage.newGroup === "group" ? typed1("group", "New Group", onPage.groupName) : choose("group", "Group", g && g.name, [...topGroups().map(y => [y.id, y.name]), ["new", "New Group"]], g && g.id),
     onPage.newGroup === "sub" ? typed1("group", "New Subgroup", onPage.groupName) : g && onPage.newGroup !== "group" ? choose("sub", "Subgroup", sub ? sub.name : "None", [["", "None"], ...subsOf(g).filter(y => !y.archived).map(y => [y.id, y.name]), ["new", "New Subgroup"]], sub ? sub.id : "") : plain1("Subgroup", "None"),
     !okr && choose("cadence", "How Often", often && CADENCE[often][0], Object.entries(CADENCE).map(([k, v]) => [k, v[0]]), often, id && setsPay(x) ? x.next ? `Starts ${starts}` : `A change starts ${starts}` : ""),
     okr && date1("due", "Due Month", x.due && dueText(x)),
+    okr && (ps => ps.length ? choose("follows", "Comes After", (beforeOf(x) || { name: "None" }).name, [["", "None"], ...ps.map(y => [y.id, y.name])], x.follows || "") : plain1("Comes After", "None"))(canFollow(x)),
     on && !x.archived && (on.from > today() ? plain1("Starts", fmt(on.from, { month: "short", day: "numeric", year: "numeric" })) : date1("from", "Started", fmt(on.from, { month: "short", day: "numeric", year: "numeric" }))),
     about1(x)])}
   ${okr ? section("Tasks", [...tasks.map(t => `<div class="r two"><span class="nm">${esc(t.name)}</span>${t.done ? `<span class="m">Done</span>` : `<button type="button" class="ib" data-drop1="${t.id}" aria-label="Remove ${esc(t.name)}">✕</button>`}</div>`),
@@ -1450,7 +1471,7 @@ const removeTask = (id, task) => change(id, h => { const t = h.tasks.find(x => x
 const addTask = form => { const name = clean(form.task.value); if (!name) return; if (openTask(S.habits.find(h => h.id === form.dataset.id), name)) return toast("That task is already on the list."); taskDraft = null; change(form.dataset.id, h => { h.tasks = [...(h.tasks || []), { id: uid(), name, from: day }]; }); const f = $("#addtask"); if (f) f.task.focus(); };
 const finish = id => {
   if (refuse()) return;
-  const h = S.habits.find(x => x.id === id), left = tasksOn(h, day).filter(t => !taskDone(t, day)).length, set = v => change(id, x => { x.finished = v; });
+  const h = S.habits.find(x => x.id === id), left = tasksOn(h, day).filter(t => !taskDone(t, day)).length, set = v => { change(id, x => { x.finished = v; }); if (v) offerNext(h); };
   if (complete(h, day)) return settled(h.finished, true) || set("");
   if (left) return ask("Mark Project as Complete?", `${left} ${left === 1 ? "task is" : "tasks are"} still open.`, "Mark Complete", () => set(day));
   set(day);
@@ -1516,6 +1537,7 @@ document.addEventListener("click", e => {
     const v = d.v === "boost" ? on ? weightIn(was) : was * BOOST : +d.v * (on ? BOOST : 1);
     setDraft(planMonth, { parts: { ...((S.drafts || {})[planMonth] || {}).parts, [d.wt]: v } }); return render();
   }
+  if (d.stage && joining(planMonth)) { if (!joining(planMonth).includes(d.stage)) return toast("Commit or undo this change first."); unjoin(planMonth, d.stage); return render(); }
   if (d.stage) { stage(planMonth, d.stage); return render(); }
   if (d.got) see([d.got], NEVER);
   if (d.paid) return askPay(d.paid);
@@ -1536,12 +1558,14 @@ document.addEventListener("click", e => {
     const g = S.groups.find(x => x.id === (h ? h.groupId : d.unarch)), p = g && parentOf(g); if (p && p.archived) setArch(p.id, "group", false); return close(); }
   switch (d.a) {
     case "yes": { const f = onYes; onYes = null; dialog.close(); if (f) f(); return; }
+    case "also": { const f = onAlso; dialog.close(); return f(); }
     case "no": return dialog.close();
     case "clearfind": find = ""; render(); return $("#find").focus({ preventScroll: true });
     case "order": reordering = !reordering; if (reordering) { find = ""; often = ""; shown = "all"; level = "item"; } return render();
     case "settings": return goTab("settings");
     case "plan": planMonth = d.m || thisMonth(); planView = "month"; return goTab("month");
-    case "addplan": planMonth = thisMonth(); stage(planMonth, d.id); planView = "month"; goTab("month"); return toast(phase(planMonth) === "locked" ? "Commit the change to track it." : "Added to the draft. Commit to keep it.");
+    case "next": return offerNext(S.habits.find(h => h.id === d.id));
+    case "addplan": if (joining(thisMonth())) { openPlan(); return toast("Commit or undo this change first."); } planMonth = thisMonth(); stage(planMonth, d.id); planView = "month"; goTab("month"); return toast(phase(planMonth) === "locked" ? "Commit the change to track it." : "Added to the draft. Commit to keep it.");
     case "months": return monthsSheet(+(tab === "progress" ? dashMonth : planMonth).slice(0, 4));
     case "how": planMonth = planMonth || thisMonth(); return openPage("split");
     case "typed": return;
@@ -1556,14 +1580,14 @@ document.addEventListener("click", e => {
     case "csv": return exportCsv();
     case "undo": return ask("Undo the Import?", `Your data goes back to ${longDay(undoable().on)}. Anything since then is removed.`, "Undo Import", undoImport);
     case "paidday": return saysPaid(day.slice(0, 7));
-    case "unstage": setDraft(planMonth, { add: [], out: [] }); return render();
+    case "unstage": if (joining(planMonth)) dropDraft(planMonth), save(); else setDraft(planMonth, { add: [], out: [] }); return render();
     case "review": { planView = "month"; render(); const x = $("#plist .new1"), to = x ? x.closest(".r") : $("#plist .wait"); if (to) { const b = to.getBoundingClientRect(), low = innerHeight - 56 - $("#pfoot").offsetHeight; window.scrollTo(0, b.bottom > low || b.top < 90 ? window.scrollY + b.top - innerHeight / 3 : window.scrollY); } return; }
     case "fix": return ask(`Fix ${monthName(planMonth)}'s Plan?`, "This unlocks the plan and recalculates the month. You get one fix a month.", "Start Fix", () => { S.drafts = { ...S.drafts, [planMonth]: { fix: true } }; planView = "month"; save(); render(); window.scrollTo(0, 0); });
     case "discard": dropDraft(planMonth); save(); return render();
     case "commit": {
       const x = draftOf(planMonth); if (!x.hs.length) return toast("Put at least one item in first.");
       if (finance() && !x.amount) { toast("Set a total first."); return typeIn("total"); }
-      const fixed = x.how === "fix"; if (x.how === "new" && today() < opensOn(planMonth)) return; commit(planMonth); save(); render(); if (fixed) toast(`${monthName(planMonth)} is fixed and locked again.`); return;
+      const fixed = x.how === "fix" && !x.free; if (x.how === "new" && today() < opensOn(planMonth)) return; commit(planMonth); save(); render(); if (fixed) toast(`${monthName(planMonth)} is fixed and locked again.`); if (x.free) toast(`Added to ${monthName(planMonth)}'s plan.`); return;
     }
     case "progress": dialog.close(); return openDash("month");
     case "payouts": return openDash("payouts");
@@ -1626,7 +1650,7 @@ const catchUp = () => { const m = thisMonth(), d = (S.drafts || {})[m]; if (d &&
 catchUp();
 /* a new item shows where it went */
 const added = (h, to) => {
-  const m = thisMonth(), how = phase(m), late = to === "now" && committed(m), where = to === "ideas" ? "Ideas" : monthName(to === "next" ? nextMonth() : m);
+  const m = thisMonth(), how = joining(m) ? "locked" : phase(m), late = to === "now" && committed(m), where = to === "ideas" ? "Ideas" : monthName(to === "next" ? nextMonth() : m);
   if (to === "now" && tab === "today" && !KINDS[view][1](h)) { view = Object.keys(KINDS).find(k => KINDS[k][1](h)); pref("view", view); }
   close(); render(); toast(late && finance() ? how === "locked" ? `Added to track. It can earn in ${monthName(nextMonth())}.` : "Added. Commit the change to earn from it." : `Added to ${where}.`, late && finance() && how !== "locked" && tab === "today" ? "plan" : "", "Open Plan");
 };

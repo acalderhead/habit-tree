@@ -6,7 +6,7 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 
 The new look is in the app on the `design-updates` branch, not on the live site. Punch Card, Plan, and the Dashboard are approved, along with the page each item opens. Settings is approved apart from its help pages, below.
 
-The order from here: settle projects that follow each other, set up sign-in and storage, go through the ideas below and choose which ones the first version needs, build those, finish How It Works and About, run the simulated users, test on a phone, review the code, then go live. Ideas left for later become [GitHub issues](https://github.com/acalderhead/habit-tree/issues).
+The order from here: set up sign-in and storage, go through the ideas below and choose which ones the first version needs, build those, finish How It Works and About, run the simulated users, test on a phone, review the code, then go live. Ideas left for later become [GitHub issues](https://github.com/acalderhead/habit-tree/issues).
 
 - **The new feature date.** A new feature's notification shows for 30 days from the day set in `NEWS`. Set that day when the version goes live, or nobody sees it.
 - **How It Works and About.** Both are drafts. Leave them until sign-in and storage work, possibly until beta testing, and finish them before the simulated users.
@@ -14,11 +14,7 @@ The order from here: settle projects that follow each other, set up sign-in and 
 
 ## Before going live
 
-Settle this first:
-
-- **Projects that follow each other.** Choose which project comes after another, so finishing one offers the next. The app can already hold such a link, but there is no way to set or change one.
-
-Then the last two steps, in this order, so the code that gets reviewed is the code that ships.
+The last two steps, in this order, so the code that gets reviewed is the code that ships.
 
 - **Simulated users.** Claude plays a few different people using the app over a couple of simulated months and writes down each one's thoughts as they go: what they want to do, what did not work as expected, and what they try next. Look for problems people get past on their own over time, problems they never get past, and anything that takes too many taps. Fix what it finds.
 - **Code review.** The owner reads every file before the first numbered version goes live.

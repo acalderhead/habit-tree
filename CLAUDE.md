@@ -60,7 +60,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 - `spans`: when the habit was active, as `{ from, to? }`. Without it, active since `created`. An empty list means never active. An item with nothing running or planned is an idea (`isIdea()`).
 - `bonus`: `{ "YYYY-MM": { amount } }`. `amount` is the most a month can pay. It is reached once the item is done as often as the month allows, less its allowed misses. `migrate()` drops the older `pct` and `days`, which gave an item a goal of its own.
 - `log`: check-offs by day. For an OKR, an entry means it was worked on that day, not finished.
-- `follows`: the habit to finish before this one starts. Finishing it offers to add this one to the plan. Nothing in the app sets it yet.
+- `follows`: the project this one comes after. Each has at most one before it and one after it (`canFollow()`), so the order is a single line. It never blocks anything: the next one can start early.
 - `value`: older field, dollars per day. Nothing shows or edits it.
 - `past`: earlier values, oldest first, as `{ to, value }`. `to` is the last day that value applied.
 - `archivedOn`: first day the item is hidden. Items archived before this field existed do not have it.
@@ -96,6 +96,7 @@ The service worker registers on https only. Local runs do not use it unless a te
 - An item taken out keeps what it earned. What it could still have earned is split among the rest, and what it had already missed is lost. `gone` keeps its parts, and each `steps` entry records one such split.
 - An item put back gets its old weight, and the days it was out are misses.
 - One fix a month unlocks everything and recalculates the month from the plan's start. `fixed` is the day it was used.
+- The project after a finished one can join a locked month as a free fix (`joining()`). The month is recalculated like any fix, but only the new project's weight can change, its start is that day, and the month's own fix is left. The draft lists it in `free`, and `kept` holds what else was waiting.
 - `from` is the first day that counts, after a late commit. `until` is the last free day. Older plans have no `until`, so read it with `lastFree()`.
 - `tasks` lists the project tasks that pay. One added after the free days is only tracked.
 - A plan committed to with Finance Mode off has no amount, and never locks.
@@ -162,7 +163,8 @@ Plan:
 - The same rows as Punch Card: the month, back to the first and up to the next, then the toggle between Commitment and All Items, then the total and the misses allowed. The total and the misses allowed have the label at the left and the value at the right with a pencil, edited in place as in Settings (`field()`). The total and misses are not bars.
 - A weight of 0× tracks an item without paying for it. It takes no share of the total, and shows no amount and no boost. It is left out of every count, of a complete day, week, or month, and of By Weekday. It is never marked as due soon. Tracked segments come last in the bar, outlined in slate blue (`--track`), and fill from their own left. The hole uses the same color when done, because the app's blue means it counts. A plain `slateblue` is too close to that blue to tell apart. With Finance Mode off, weights do not apply, so every item counts.
 - Commitment has the weights 0×, 1×, 2×, and 4×, a check box for Boost, and what each item can pay. The four weights share one gray track, and the chosen one has a round dot, white in dark mode and black in light. It is never blue, which means done. The weights are named only in the header. Boost adds half again to the item's own weight. All six settings pay differently. Weights are never called low, medium, or high, because everything tracked matters.
-- Ideas are items waiting to start.
+- Ideas are items waiting to start. One that comes after an open project says so under its name, in All Items.
+- Finishing a project offers the one after it, in place of a goal popover. In a locked month it can start now or next month. Otherwise it joins the plan's draft. Nothing starts by itself, and the finished project's page keeps the offer.
 - Nothing counts until it is committed. The bar above the tabs says what would be added, tracked, or removed, and what earned money would become. Undo Changes drops the draft.
 - A finished month is read only, and shows what each item earned.
 

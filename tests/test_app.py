@@ -2170,6 +2170,107 @@ def test_one_plan_fix_a_month(new_app, server):
     assert app.stored()["plans"]["2026-12"]["fixed"] == "2026-12-15" and page.locator("[data-a=fix]").count() == 0
 
 
+def project_line(**fields):
+    """A daily habit and a project at $30 each, with two more projects that follow it."""
+    state = committed_plan(december(14), items=("h1", "o1"), **fields)
+    walk, gate = state["habits"]
+    gate.update(kind="okr", name="Gate")
+    fence = {**{k: v for k, v in gate.items() if k != "bonus"}, "id": "o2", "name": "Fence", "spans": [], "follows": "o1", "order": 2}
+    state["habits"] += [fence, {**fence, "id": "o3", "name": "Patio", "order": 3, "follows": "o2"}]
+    return state
+
+
+def test_the_next_project_joins_as_a_free_fix(new_app, server):
+    app = new_app(json.dumps(project_line()), now="2026-12-15T12:00:00")
+    page = app.page
+    foot = lambda: page.locator("#pfoot").inner_text()
+    asked = lambda: " ".join(page.locator("#ask").inner_text().split())
+    december_plan = lambda: app.stored()["plans"]["2026-12"]
+    app.all_items()
+    assert "After Gate" in page.locator("[data-edit=o2]").inner_text() and "After Fence" in page.locator("[data-edit=o3]").inner_text()
+    app.view("projects")
+    app.click("[data-finish=o1]")
+    assert asked() == "Gate Is Complete Fence is next. Starting it now doesn't use your plan fix. Start Now Start in January Not Now"
+    app.click("#ask [data-a=no]")
+    assert app.earned()[-1] == "$45.00 of $60.00 Earned" and "drafts" not in app.stored()
+    app.view("projects")
+    app.click("[data-h=o1]", "[data-a=next]", "#ask [data-a=yes]")  # the offer stays on its page
+
+    # only the new project's weight can change
+    assert "$45.00 becomes $30.00" in foot() and "doesn't use your plan fix" in foot()
+    assert page.locator("[data-wt=h1]").first.is_disabled() and page.locator("[data-field=total]").count() == 0 and page.locator("[data-drop=daily]").count() == 0
+    app.click("[data-wt=o2][data-v='1']")
+    assert "$45.00 becomes $36.00" in foot()
+    app.ideas("h1")
+    assert "first" in page.locator("#toast").inner_text()
+    app.view("today")
+    assert "December has changes to commit." in foot()
+    page.reload()
+    app.view("month")
+    app.click("[data-a=commit]")
+    assert december_plan()["items"] == {"h1": 2, "o1": 2, "o2": 1} and "fixed" not in december_plan() and "drafts" not in app.stored()
+    assert app.stored()["habits"][2]["spans"] == [{"from": "2026-12-15"}] and app.earned()[-1] == "$36.00 of $60.00 Earned"
+    app.view("month")
+    assert page.locator("[data-a=fix]").count() == 1  # the month's own fix is still there
+
+    # it earns right away, and the next in line is offered
+    app.view("projects")
+    app.click("[data-finish=o2]")
+    assert "Patio is next" in asked()
+    app.click("#ask [data-a=also]")
+    assert app.stored()["drafts"] == {"2027-01": {"out": [], "add": ["o3"]}} and "o3" not in december_plan()["items"]
+    assert app.earned()[-1] == "$48.00 of $60.00 Earned"
+
+
+def test_joining_keeps_what_was_waiting(new_app, server):
+    state = project_line(fixed="2026-12-10")
+    state["drafts"] = {"2026-12": {"out": ["h1"], "add": []}}
+    app = new_app(json.dumps(state), now="2026-12-15T12:00:00")
+    app.view("projects")
+    app.click("[data-finish=o1]", "#ask [data-a=yes]")
+    assert app.stored()["drafts"]["2026-12"]["free"] == ["o2"]
+    app.click("[data-a=discard]")
+    assert app.stored()["drafts"] == {"2026-12": {"out": ["h1"], "add": []}}
+    app.view("projects")
+    app.click("[data-h=o1]", "[data-a=next]", "#ask [data-a=yes]", "[data-a=commit]")
+    plan_ = app.stored()["plans"]["2026-12"]
+    assert plan_["fixed"] == "2026-12-10" and plan_["items"] == {"h1": 2, "o1": 2, "o2": 2} and app.stored()["drafts"] == {"2026-12": {"out": ["h1"], "add": []}}
+
+
+def test_the_next_project_before_the_month_locks(new_app, server):
+    for finance in (True, False):
+        state = {**project_line(), "log": {}, **({} if finance else {"finance": False})}
+        app = new_app(json.dumps(state), now="2026-12-02T12:00:00" if finance else "2026-12-15T12:00:00")
+        app.view("projects")
+        app.click("[data-finish=o1]")
+        assert "Add it to December's plan to start." in app.page.locator("#ask").inner_text() and app.page.locator("#ask [data-a=also]").count() == 0
+        app.click("#ask [data-a=yes]", "[data-a=commit]")
+        assert "o2" in app.stored()["plans"]["2026-12"]["items"]
+
+
+def test_what_a_project_can_come_after(new_app, server):
+    app = new_app(json.dumps(project_line()), now="2026-12-15T12:00:00")
+    page = app.page
+
+    def choices(item):
+        app.all_items(f"[data-edit={item}]", "[data-drop=follows]")
+        found = page.locator("[data-set]").all_inner_texts()
+        page.keyboard.press("Escape")
+        page.keyboard.press("Escape")
+        return found
+
+    assert choices("o3") == ["None", "Fence"]  # Gate already has one after it
+    app.all_items("[data-edit=o1]")
+    assert page.locator("[data-drop=follows]").count() == 0  # everything else already comes after it
+    page.keyboard.press("Escape")
+    app.all_items("[data-edit=o3]")
+    app.choose("follows", "")
+    assert "follows" not in app.stored()["habits"][3]
+    page.keyboard.press("Escape")
+    app.new_item("project")
+    assert page.locator("[data-drop=follows]").count() == 1
+
+
 def test_how_often_changes_next_month(new_app, server):
     app = new_app(json.dumps(committed_plan(december(14))), now="2026-12-15T12:00:00")
     app.all_items("[data-edit=h1]")

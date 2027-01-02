@@ -156,6 +156,7 @@ option{background:var(--paper);color:var(--ink)}
 .btn.p{background:var(--ink);color:var(--paper)}
 .btn.bad{background:var(--late);border-color:var(--late)}
 .btn:disabled{opacity:.35}
+.btns.tall{flex-direction:column}.btns.tall .btn{flex:none}
 .btns{display:flex;gap:var(--s2);margin-top:var(--s4)}
 .chk{width:100%}
 .lk{min-height:44px;color:var(--mute);font-size:15px;white-space:nowrap}
