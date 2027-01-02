@@ -6,7 +6,7 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 
 The new look went live on 2027-01-02 as version 37. Punch Card, Plan, and the Dashboard are approved, along with the page each item opens. Settings is approved apart from its help pages, below.
 
-The order from here: set up sign-in and storage, go through the ideas below and choose which ones the first version needs, build those, finish How It Works and About, run the simulated users, test on a phone, review the code, then release the first numbered version. Ideas left for later become [GitHub issues](https://github.com/acalderhead/habit-tree/issues).
+The order from here: set up sign-in and storage, go through the ideas below and choose which ones the first version needs, build those, finish How It Works and About, run the simulated users, test on a phone, review the code, then release the first numbered version. Ideas left for later become [GitHub issues](https://github.com/acalderhead/habit-investor/issues).
 
 - **The new feature date.** A new feature's notification shows for 30 days from the day set in `NEWS`. Set that day when the version goes live, or nobody sees it.
 - **How It Works and About.** Both are drafts. Leave them until sign-in and storage work, possibly until beta testing, and finish them before the simulated users.
@@ -87,4 +87,4 @@ Touch:
 
 ## Decided against
 
-- **List of planned improvements in the app.** It adds nothing for the person using it, even someone new. Requests can go in [GitHub issues](https://github.com/acalderhead/habit-tree/issues).
+- **List of planned improvements in the app.** It adds nothing for the person using it, even someone new. Requests can go in [GitHub issues](https://github.com/acalderhead/habit-investor/issues).

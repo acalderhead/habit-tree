@@ -1,6 +1,6 @@
 # Habit Investor
 
-Personal, mobile-first habit tracker, styled as a punch card. The repository, the storage keys, and the caches keep the older name, Habit Tree. Static PWA on GitHub Pages: no build step, no dependencies, no backend. See [README.md](README.md) for the file list and publishing steps.
+Personal, mobile-first habit tracker, styled as a punch card. The storage keys and the caches keep the older name, Habit Tree, because renaming them would lose what is stored. Static PWA on GitHub Pages: no build step, no dependencies, no backend. See [README.md](README.md) for the file list and publishing steps.
 
 [IDEAS.md](IDEAS.md) is the owner's running list. Add new ideas to it when they come up, and build one only when asked.
 
