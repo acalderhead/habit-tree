@@ -581,8 +581,8 @@ const hasMoney = () => finance() && S.habits.some(h => h.bonus || h.value);
 /* changes to this month that still need a commit. After the lock, ones to weights or the total are gone. */
 const waitingOn = () => { const m = thisMonth(), how = phase(m); if (S.sample || !(S.drafts || {})[m] || !["free", "fix", "locked"].includes(how) || !committed(m)) return ""; const x = draftOf(m); return how === "fix" ? "fix" : changed(x) || x.out.length ? "changes" : ""; };
 const toPlan = () => { const now = thisMonth(), ahead = nextMonth(); return S.sample ? null : today() >= opensOn(ahead) && !committed(ahead) && candidates(ahead).length ? ahead : !committed(now) && candidates(now).length ? now : null; };
-const planWhy = m => !finance() ? "Commit to what you will work on." : isLate(m) ? "Punches earn once you commit." : `Commit by ${longDay(m + GRACE)}.`;
-const noPlan = () => { const m = toPlan(), w = waitingOn(); if (w) return `<div class="fl rv"><span>${w === "fix" ? `${monthName(thisMonth())}'s fix isn't finished.` : `${monthName(thisMonth())} has changes to commit.`}<small>${w === "fix" ? "Nothing changes until you commit it." : phase(thisMonth()) === "free" && finance() ? `Commit them by ${lastFree(thisMonth()) === today() ? "midnight" : longDay(lastFree(thisMonth()))}.` : "Nothing changes until you commit them."}</small></span><button class="btn p" type="button" data-a="plan" data-m="${thisMonth()}">Open Plan</button></div>`; return m ? `<div class="fl rv"><span>${monthName(m)} has no plan yet.<small>${planWhy(m)}</small></span><button class="btn p" type="button" data-a="plan" data-m="${m}">Plan ${monthName(m)}</button></div>` : ""; };
+const planWhy = m => !finance() ? "Choose what you'll work on." : isLate(m) ? "Nothing you check off earns until you commit." : `Commit by ${longDay(m + GRACE)} to count the whole month.`;
+const noPlan = () => { const m = toPlan(), w = waitingOn(); if (w) return `<div class="fl rv"><span>${w === "fix" ? `${monthName(thisMonth())}'s fix is not finished.` : `${monthName(thisMonth())} has changes to commit.`}<small>${w === "fix" ? "Nothing changes until you commit it." : phase(thisMonth()) === "free" && finance() ? `Commit them by ${lastFree(thisMonth()) === today() ? "midnight" : longDay(lastFree(thisMonth()))}.` : "Nothing changes until you commit them."}</small></span><button class="btn p" type="button" data-a="plan" data-m="${thisMonth()}">Open Plan</button></div>`; return m ? `<div class="fl rv"><span>${monthName(m)} is not committed.<small>${planWhy(m)}</small></span><button class="btn p" type="button" data-a="plan" data-m="${m}">Open Plan</button></div>` : ""; };
 const punchTab = () => {
   const now = day === today(), on = onPunch(), [name, test, what] = KINDS[view], hs = on.filter(test), dow = parse(day).getDay(), all = counted(hs).flatMap(holes), n = all.filter(Boolean).length, month = day.slice(0, 7), extra = hs.filter(isExtra).flatMap(holes);
   const load = starter ? `<div class="none"><p>${esc(starter.title || "Your plan")} is ready to replace the sample.</p><button class="btn p" type="button" data-a="starter">Load ${esc(starter.title || "Plan")}</button></div>` : "";
@@ -1037,7 +1037,9 @@ const groupView = g => {
 let cameFrom = { tab: "settings", y: 0, item: null };
 const onItem = () => sel.type === "group" ? S.groups.find(g => g.id === sel.id) : S.habits.find(h => h.id === sel.id);
 const itemTab = () => { const x = onItem(); return !x ? "" : sel.type === "group" ? groupView(x) : itemView(x, cameFrom.tab === "month" ? "month" : "today"); };
-const noticesTab = () => { const list = notices(); return list.length ? list.map(x => `<div class="note" id="note-${x.id}"><h3>${x.title}</h3><p class="tip">${x.text}</p><div class="btns"><button class="btn" type="button" ${x.no || `data-later="${x.id}">Not Now`}</button><button class="btn p" type="button" ${x.yes}</button></div></div>`).join("") : `<div class="none"><b>All Caught Up</b><p>Notifications show here when something needs you.</p></div>`; };
+/* what happened, why it matters, and what to do. Bold until the page has been opened once. */
+let unread = [];
+const noticesTab = () => notices().map(x => `<button class="nt${unread.includes(x.id) ? " new" : ""}" type="button" data-level="${x.level}" id="note-${x.id}" ${x.go}><span>${x.title}<small>${x.text}</small></span><b>${x.act}</b>${RIGHT}</button>`).join("") || `<div class="none"><b>All Caught Up</b><p>Notifications show here when something needs you.</p></div>`;
 /* How a month's total becomes what each check-off pays, in the order it happens, worked out from the month on screen in Plan. Each section is a table with its title in the header, like the Dashboard's. */
 const splitPage = () => {
   const m = planMonth || thisMonth(), x = planOpen(m) ? draftOf(m) : pastOf(m), total = x.amount || 100, parts = x.parts.reduce((a, b) => a + b, 0), one = total / (parts || 1), exact = Math.abs(cents(one) - one) < 1e-9, name = monthName(m);
@@ -1089,7 +1091,7 @@ const settingsTab = () => {
     + `<input type="file" id="imp" accept=".json,.txt,application/json,text/plain" hidden>`;
 };
 /* which reminders the bell shows, and whether goals are celebrated, kept on this device */
-const reminders = () => [["plan", "Plan a Month"], finance() && ["pay", "Pay Yourself"], ["backup", "Back Up"], ["news", "New Features"]].filter(Boolean);
+const reminders = () => [["plan", "Commit to a Month"], finance() && ["pay", "Pay Yourself"], ["backup", "Back Up"], ["news", "New Features"]].filter(Boolean);
 const muted = () => (pref("muted") || "").split(" ").filter(Boolean);
 const reminds = id => !muted().includes(id);
 const cheers = () => pref("cheers") !== "off";
@@ -1103,13 +1105,13 @@ const guidePage = () => {
   ${part("Fix an Earlier Day", "Go back to the day and tap the pencil. Tap the check when you're finished.")}
   ${part("Plan a Month", "In Plan, All Items is where you find, add, and edit everything. Tap a circle to put an item in the month, then commit. Nothing changes until you do. Ideas are for what you want to start later.")}
   ${part("Your Streak", "The flame shows how many days in a row you've checked off at least one item. Any item counts. Tap the flame to see your week.")}
-  ${part("See How It's Going", "In Dashboard, Progress shows one month, and Trends shows your past year. Tap a bar to see only those items, or tap an item to see its history.")}
+  ${part("See Your Progress", "In Dashboard, Progress shows one month, and Trends shows your past year. Tap a bar to see only those items, or tap an item to see its history.")}
   ${finance() ? `${part("Weights and Boosts", "Set a total for the month, then give each item a weight of 1×, 2×, or 4×. More weight pays more. Daily items start at 1×, weekly at 2×, and everything else at 4×. Up to two items a month can have a boost, which adds half again. A weight of 0× tracks an item without paying, and a day is complete without it.")}${row("How Money Is Split", "how")}
   ${part("Pay Yourself", "Once a month's last week is over, pay yourself, then check off the month in Payouts, in Dashboard. You can undo that for 3 days. After that, the month is locked.")}` : ""}</div>`;
 };
 const aboutPage = () => `<div class="how"><p>Habit Investor, version ${VERSION}</p>
   <h3>Your Data</h3><p>Everything you enter stays in this browser, on this device. Nothing is sent anywhere. Clearing the browser's data erases it, so keep a backup.</p>
-  <h3>What's New</h3>${NEWS.filter(x => !x.if || x.if()).map(x => `<p><b>${x.title.replace("New: ", "")}.</b> ${x.text}</p>`).join("")}
+  <h3>What's New</h3>${NEWS.map(x => `<p><b>${x.title}.</b> ${x.text}</p>`).join("")}
   <h3>Credits</h3><p>The font is Archivo Narrow, under the <a href="archivo-narrow-license.txt" target="_blank" rel="noopener">SIL Open Font License</a>. The tab icons are from <a href="https://github.com/tabler/tabler-icons" target="_blank" rel="noopener">Tabler Icons</a>, under the MIT License.</p></div>`;
 
 const TABS = { today: punchTab, month: planningTab, progress: progressTab, settings: settingsTab, guide: guidePage, about: aboutPage, split: () => splitPage(), notices: () => noticesTab(), item: () => itemTab(), itemform: () => itemPage(), groupform: () => groupPage() };
@@ -1329,27 +1331,40 @@ const askPay = m => {
 };
 /* ---------- notifications: each goes away once it is handled ---------- */
 /* { id: first day it may show again }, kept on this device */
-const snoozed = () => { try { return JSON.parse(pref("notices")) || {}; } catch (e) { return {}; } };
-const snooze = (id, until) => pref("notices", JSON.stringify({ ...snoozed(), [id]: until }));
-const NEVER = "9999-12-31";
-/* new features. Someone starting out does not see these: to them everything is new. */
+/* the day each notification was last seen. A new feature that was opened is seen for good. */
+const seen = () => { try { return JSON.parse(pref("seen")) || {}; } catch (e) { return {}; } };
+const see = (ids, on = today()) => pref("seen", JSON.stringify({ ...seen(), ...Object.fromEntries(ids.map(id => [id, on])) }));
+const NEVER = "9999-12-31", NEWS_DAYS = 30;
+/* any part of the app can be here. `on` is the day the version goes live: it shows for 30 days after that, and only to someone who was already using the app. */
 const NEWS = [
-  { id: "settings", title: "New: More in Settings", text: "Add your name, choose your reminders, undo an import, or export a spreadsheet.", act: "settings", label: "Open Settings" },
-  { id: "punch", title: "New: Punch Card and Plan", text: "Punch Card holds your holes for the day. Plan sets the month, with weights of 1×, 2×, and 4×, and All Items is where you add and edit everything. Light and dark moved to Settings.", act: "plan", label: "Open Plan" },
-  { id: "dashboard", title: "New: Dashboard", get text() { return finance() ? "Progress shows your month, Trends shows your past year, and Payouts is where you mark what you've paid yourself." : "Progress shows your month, and Trends shows your past year."; }, act: "progress", label: "Open Dashboard" }
+  { id: "dashboard", on: "2027-01-02", title: "The Dashboard Has Changed", get text() { return finance() ? "Find your month, past year, and payouts." : "Find your month and past year."; }, go: "progress" }
 ];
+/* the latest of these days that has come */
+const latest = days => days.filter(k => k <= today()).sort().pop();
+/* the same day every 7 days from k */
+const weekly = k => add(k, Math.floor((dayNumber(today()) - dayNumber(k)) / 7) * 7);
+/* Each stays until it is done. `since` is the day it last became new, which is when the bell shows its dot again. */
 const notices = () => {
-  const t = today(), list = [], off = snoozed(), first = loggedDays()[0], last = pref("backed"), last12 = Array.from({ length: 12 }, (_, i) => add(t.slice(0, 8) + "15", -30 * (i + 1)).slice(0, 7));
+  const t = today(), list = [], first = loggedDays()[0], last = pref("backed"), last12 = Array.from({ length: 12 }, (_, i) => add(t.slice(0, 8) + "15", -30 * (i + 1)).slice(0, 7));
   /* a month that needs a commitment: this one, or the next one from 3 days before it starts */
-  const due = toPlan(); if (due) list.push({ id: `plan-${due}`, title: `Plan ${monthName(due)}`, text: planWhy(due), yes: `data-a="plan" data-m="${due}">Plan ${monthName(due)}` });
-  /* every finished month that is still unpaid, for a year back */
-  const unpaid = finance() && !S.sample ? [...new Set(last12)].filter(payable).map(m => [m, owed(m)]).filter(x => x[1]) : [];
-  if (unpaid.length) list.push({ id: `pay-${unpaid[0][0]}`, title: `Pay Yourself for ${unpaid.length > 1 ? `${unpaid.length} Months` : fmt(unpaid[0][0] + "-01", { month: "long" })}`, text: `${money(unpaid.reduce((a, x) => a + x[1], 0))} earned and not yet paid.`, yes: unpaid.length > 1 ? `data-a="payouts">See Months` : `data-paid="${unpaid[0][0]}">Mark Paid` });
-  if (!S.sample && first && (last ? add(last, 30) <= t : add(first, 7) <= t)) list.push({ id: "backup", title: "Back Up Your Data", text: `${last ? `Your last backup was ${short(last)}.` : "You have not made a backup yet."} Your data is only on this device.`, yes: `data-a="${canShare() ? "share" : "export"}">Back Up` });
-  NEWS.filter(x => !x.if || x.if()).forEach(x => list.push({ ...x, no: `data-got="${x.id}">Got It`, yes: `data-got="${x.id}" data-a="${x.act}">${x.label}` }));
-  return list.filter(x => !(off[x.id] > t) && reminds((/^(plan|pay|backup)/.exec(x.id) || ["news"])[0]));
+  const due = toPlan(), late = due && finance() && isLate(due);
+  if (due) list.push({ id: `plan-${due}`, kind: "plan", level: late ? "late" : "soon", title: `${monthName(due)} ${late ? "Is Not Committed" : t < due ? "Starts Soon" : "Has Started"}`, text: planWhy(due), act: "Commit", go: `data-a="plan" data-m="${due}"`,
+    since: t > due + "-04" ? weekly(due + "-04") : latest([opensOn(due), due + "-01", due + GRACE, due + "-04"]) });
+  /* every finished month that is still unpaid, for a year back. The money moves outside the app, and is only marked here. */
+  const unpaid = finance() && !S.sample ? [...new Set(last12)].filter(payable).map(m => [m, owed(m)]).filter(x => x[1]) : [], one = unpaid.length === 1;
+  if (unpaid.length) list.push({ id: "pay", kind: "pay", level: "soon", title: one ? `${monthName(unpaid[0][0])} Has Ended` : `${unpaid.length} Months Have Ended`, text: `Pay yourself the ${money(unpaid.reduce((a, x) => a + x[1], 0))} you earned.`, act: "Mark Paid", go: one ? `data-paid="${unpaid[0][0]}"` : `data-a="payouts"`,
+    since: weekly(add(unpaid.map(x => closesOn(x[0])).sort().pop(), 1)) });
+  /* once a month, after a month ends: first after a whole month of use, then whenever the last backup is from before the month ended and two weeks old */
+  const whole = first && (first.slice(8) <= GRACE.slice(1) ? first.slice(0, 7) : add(first.slice(0, 7) + "-28", 7).slice(0, 7)), month1 = t.slice(0, 7) + "-01", again = last && (add(last, 14) > month1 ? add(last, 14) : month1);
+  if (!S.sample && first && (last ? last < month1 && again <= t : whole < thisMonth())) list.push({ id: "backup", kind: "backup", level: "calm", title: last ? "Your Last Backup Is Old" : "You Have No Backup", text: last ? `You last backed up on ${longDay(last)}.` : "Your data is only on this device.", act: "Back Up", go: `data-a="${canShare() ? "share" : "export"}"`, since: again || month1 });
+  NEWS.forEach(x => { if (first < x.on && x.on <= t && t <= add(x.on, NEWS_DAYS) && seen()[x.id] !== NEVER) list.push({ id: x.id, kind: "news", level: "calm", title: x.title, text: x.text, act: "See", go: `data-got="${x.id}" data-a="${x.go}"`, since: x.on }); });
+  return list.filter(x => reminds(x.kind));
 };
-const paintBell = () => { const n = notices().length, b = $(".bell"); b.hidden = !n || !!PAGES[tab] || !!shownItem(); b.setAttribute("aria-label", `Notifications: ${n}`); };
+const unseen = () => { const was = seen(); return notices().filter(x => !(was[x.id] >= x.since)); };
+/* the list runs from the most urgent down, so the first unseen one colors the dot */
+const paintBell = () => { const list = unseen(), b = $(".bell"); b.hidden = !!PAGES[tab] || !!shownItem(); b.dataset.level = list.length ? list[0].level : ""; b.setAttribute("aria-label", list.length ? `Notifications: ${list.length} new` : "Notifications"); };
+/* asks the browser not to clear the data when space runs low. Some browsers ask the person, so it asks once a month at most. */
+const protect = () => { const m = thisMonth(); if (!navigator.storage || !navigator.storage.persist || !loggedDays().length || S.sample || pref("asked") === m) return; navigator.storage.persisted().then(x => x || navigator.storage.persist()).catch(() => {}); pref("asked", m); };
 const backedUp = action => { markUse(action); pref("backed", today()); render(); };
 /* ---------- actions ---------- */
 const backup = () => JSON.stringify(S, null, 1);
@@ -1504,8 +1519,7 @@ document.addEventListener("click", e => {
     setDraft(planMonth, { parts: { ...((S.drafts || {})[planMonth] || {}).parts, [d.wt]: v } }); return render();
   }
   if (d.stage) { stage(planMonth, d.stage); return render(); }
-  if (d.later) { snooze(d.later, add(today(), 7)); return render(); }
-  if (d.got) { snooze(d.got, NEVER); render(); if (!d.a) return; }
+  if (d.got) see([d.got], NEVER);
   if (d.paid) return askPay(d.paid);
   if (d.check) return toggle(d.check, true);
   if (d.task) return toggleTask(d.of, d.task);
@@ -1555,7 +1569,7 @@ document.addEventListener("click", e => {
     }
     case "progress": dialog.close(); return openDash("month");
     case "payouts": return openDash("payouts");
-    case "notices": return openPage("notices");
+    case "notices": unread = unseen().map(x => x.id); see(unread); return openPage("notices");
     case "calmonths": return monthsSheet(+open.first.slice(0, 4), open.first.slice(0, 7), open.pick);
     case "calendar": return calendarSheet(day.slice(0, 8) + "01");
     case "month": case "projects": view = d.a === "month" ? "week" : "projects"; pref("view", view); return goTab("today");
@@ -1646,9 +1660,9 @@ atMidnight();
 ["visibilitychange", "focus", "pageshow"].forEach(x => window.addEventListener(x, () => { if (!document.hidden) newDay(); }, true));
 
 if (!undoable()) pref("undo", ""); /* its days are over */
-if (fresh) NEWS.forEach(x => snooze(x.id, NEVER));
+pref("notices", ""); /* from when a notification could be put off */
 if (!KINDS[view]) view = "day";
-migrate(); save(); render();
+migrate(); save(); render(); protect();
 /* an optional starter.json beside the app fills an empty first run; it holds personal data, so it is not in the repository */
 if (fresh || S.sample) fetch("starter.json").then(r => r.ok ? r.json() : null).then(x => { if (!x || !valid(x)) return; if (fresh) { S = x; migrate(); save(); } else starter = x; render(); }).catch(() => {});
 if ("serviceWorker" in navigator && location.protocol === "https:" && !location.hostname.endsWith("claude.ai")) {

@@ -6,9 +6,9 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 
 The new look is in the app on the `design-updates` branch, not on the live site. Punch Card, Plan, and the Dashboard are approved, along with the page each item opens. Settings is approved apart from its help pages and the erase question, both below.
 
-The order from here: review the icons along the top and what each opens, starting with notifications, update How It Works and About, brainstorm more ideas, build the ones that help or are easy, set up sign-in and storage, run the simulated users, review the code, then go live.
+The order from here: finish reviewing the icons along the top and what each opens, update How It Works and About, brainstorm more ideas, build the ones that help or are easy, set up sign-in and storage, run the simulated users, review the code, then go live.
 
-- **Notifications.** The view is in place. Settle what each one says and when it shows, and color the bell's dot by the most serious one waiting.
+- **The new feature date.** A new feature's notification shows for 30 days from the day set in `NEWS`. Set that day when the version goes live, or nobody sees it.
 - **How It Works and About.** Both are drafts. Review them once they are better written.
 - **The erase question.** Review its popover beside the app's other questions, such as archiving, importing, and marking a month as paid, so they all look and work alike.
 - **Anything else.** Look over Plan once more for what this list misses.
@@ -32,6 +32,7 @@ The tests only simulate touch in Chromium, so these need a real phone. Add to th
 - **Scrolling with a week held.** Scroll up, down, and sideways. The week stays held, because only a tap lets go.
 - **Hitting the right week.** Each week is a narrow target. Check that a finger lands on the one it meant to.
 - **Popovers in the middle.** Open and close the streak. It fades in over a dim, blurred page and fades back out. An older phone may show and hide it at once, which is fine.
+- **Keeping the data on an iPhone.** Safari can delete a site's data after 7 days without a visit. An app on the home screen should not have that limit. Leave the installed app unopened for more than a week, then check that everything is still there.
 - **Installing.** Add the app to the home screen on both an iPhone and an Android phone, then check the layout and that it opens without a connection.
 
 ## Open
@@ -46,12 +47,15 @@ The tests only simulate touch in Chromium, so these need a real phone. Add to th
 - **Set an amount by hand.** Type what one item can pay in a month, in place of the amount its weight gives it. Undecided: whether the other items share what is left, so the month still adds up to its total, or the total changes.
 - **Smoother transitions between views.** Moving between tabs and views is an instant swap today. Improve how one gives way to the next.
 - **When the goal popover appears.** It's now the same popover as the streak, with its own note. Rethink what opens it: today it's finishing the daily habits, the weekly and monthly ones, every project, or the month's full amount.
+- **Devlog.** A list of what changed in each version, kept in the app. It was turned down at first, because it adds little for someone new. It's back because a new feature's notification closes once it's opened, and nothing else keeps a record of it.
+- **Guide sections for new features.** Once How It Works is rewritten, a new feature's notification could open the section that explains it instead of the feature itself.
 - **Typography recap.** Review every type style and size in the app, then cut and even them out.
 - **Monthly picks for project tasks.** Choose which tasks to finish each month, so the projects bar counts only those. Tasks not finished ask whether to carry over.
 - **Feedback and bug reports.** One place, such as a link in Settings, to send the creator a suggestion or report a bug by email. A bug report could fill in the app version, the device, and the screen it happened on, and never the person's habits or amounts. The person sees everything before it is sent. The Cloudflare Worker planned for accounts passes the message on, which keeps the address private, so this waits for it.
 - **Accounts and sync.** These three depend on each other, and together they end the rule that data stays on the device. A backup file is the only way to move data today.
   - Google sign-in (OAuth), so each person sees only their own data.
   - Storage on Cloudflare: a Worker as the service, with its D1 database. Decided for a small group of more than 20 people, because it covers storage, the API, and scheduled reminders, and its free plan stops at the limits instead of charging. The app cannot hold database keys safely in public code, so it talks only to the Worker. Do not start until the app is finalized, because the data model may still change. Revisit the design if the group grows well past that.
+  - Notifications, once data is stored in the cloud. Reword the backup one and change when it shows, because it says the data is only on this device. It should show only when syncing has failed for a few days. Check About and How It Works for the same claim.
   - An invite list, so only approved people can sign in. The app keeps working offline, and backup files stay.
   - A privacy note, and a way for people to delete their account and data, since this would hold other people's habits.
   - Reminders on the phone while the app is closed, such as an unpaid month. A web app can only send these through a server. For now, the bell shows them when the app is opened.
@@ -59,4 +63,4 @@ The tests only simulate touch in Chromium, so these need a real phone. Add to th
 
 ## Decided against
 
-- **Devlog or list of planned improvements in the app.** It adds nothing for the person using it, even someone new. Commits already record the versions, and requests can go in [GitHub issues](https://github.com/acalderhead/habit-tree/issues).
+- **List of planned improvements in the app.** It adds nothing for the person using it, even someone new. Requests can go in [GitHub issues](https://github.com/acalderhead/habit-tree/issues).

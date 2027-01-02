@@ -447,7 +447,7 @@ def test_first_plan(new_app, server):
     page = app.page
     amounts = lambda: {h["id"]: h["bonus"]["2026-12"]["amount"] for h in app.stored()["habits"] if h.get("bonus")}
     app.click("#today [data-t=h1]")  # counts once the month is committed to
-    app.click(".bell", "[id='note-plan-2026-12'] [data-a=plan]")
+    app.click(".bell", "[id='note-plan-2026-12']")
     app.click("[data-a=commit]")
     assert "plans" not in app.stored() and "Set a total" in page.locator("#toast").inner_text()
     app.commit(100)
@@ -516,7 +516,7 @@ def test_next_month_needs_its_own_commit(new_app, server):
     assert page.locator("[data-a=commit]").count() == 0 and "starting December 29" in page.locator("#pfoot").inner_text()
     page.clock.set_fixed_time("2026-12-29T12:00:00")
     page.reload()
-    app.click(".bell", "[id='note-plan-2027-01'] [data-a=plan]")
+    app.click(".bell", "[id='note-plan-2027-01']")
     assert page.locator("[name=total]").input_value() == "$60.00" and "Commit to January" in page.locator("#pfoot").inner_text()
     assert page.locator("[data-wt=h1][aria-pressed=true]").evaluate_all("x => x.map(b => b.dataset.v)") == ["4"]  # a boost is not carried over
     page.click("[data-pick=plan][data-v=ideas]")
@@ -590,33 +590,80 @@ def test_done_by_week(new_app, server):
 
 
 def test_notifications(new_app, server):
-    app = new_app(json.dumps(plan(december(20), **bonus(50, pct=90))), now="2026-12-21T12:00:00")
-    ids = lambda: [x.get_attribute("id")[5:] for x in app.page.locator(".note").all()]
+    app = new_app(json.dumps(plan(december(20))), now="2026-12-28T12:00:00")
+    page = app.page
+    level = lambda: page.locator(".bell").get_attribute("data-level")
+    note = lambda i: " ".join(page.locator(f"[id='note-{i}']").inner_text().split())
+
+    def on(day):
+        page.clock.set_fixed_time(f"{day}T12:00:00")
+        page.reload()
+        return level()
+
+    def look():
+        """What the page lists, with the new ones marked. Looking clears the dot."""
+        app.click(".bell")
+        seen = [x.get_attribute("id")[5:] + ("*" if "new" in x.get_attribute("class") else "") for x in page.locator(".nt").all()]
+        app.click("[data-a=back]")
+        assert level() == "" and page.locator(".bell").is_visible()
+        return seen
+
+    page.evaluate("localStorage.setItem('habitTree.muted', 'news')")  # new features have their own test
+    assert level() == "late"  # December was never committed
     app.click(".bell")
-    assert ids() == ["plan-2026-12", "backup", "settings", "punch", "dashboard"]
-    app.click("[id^=note-plan] [data-later]", "#note-backup [data-later]", "#note-settings .btn:not(.p)", "#note-punch .btn:not(.p)")
-    assert ids() == ["dashboard"]
-    app.click("#note-dashboard .btn:not(.p)")
-    assert "All Caught Up" in app.page.locator("#app").inner_text()
+    assert note("plan-2026-12") == "December Is Not Committed Nothing you check off earns until you commit. Commit"
     app.click("[data-a=back]")
-    assert app.page.locator("h1").inner_text() == "Punch Card" and app.page.locator(".bell").is_hidden()
-    app.page.reload()
-    assert app.page.locator(".bell").is_hidden()
-    app.page.clock.set_fixed_time("2026-12-29T12:00:00")  # Not Now lasts a week
-    app.page.reload()
+    assert look() == ["plan-2026-12"] and on("2026-12-28") == ""  # it stays, and is no longer new
+
+    assert on("2026-12-29") == "soon"  # January opens
     app.click(".bell")
-    assert ids() == ["plan-2027-01", "backup"]  # next month opens three days ahead
-    app.click("[id='note-plan-2027-01'] [data-later]")
-    app.download("#note-backup [data-a=export]")
+    assert note("plan-2027-01") == "January Starts Soon Commit by January 3 to count the whole month. Commit"
     app.click("[data-a=back]")
-    assert app.page.locator(".bell").is_hidden()
-    app.page.clock.set_fixed_time("2027-01-28T12:00:00")
-    app.page.reload()
-    app.click(".bell")
-    assert "Your last backup was Dec 29." in app.page.locator("#note-backup").inner_text()
+    assert on("2026-12-31") == ""
+    assert on("2027-01-01") == "soon" and look() == ["plan-2027-01*", "backup*"] and on("2027-01-02") == ""
+    assert on("2027-01-03") == "soon" and look() == ["plan-2027-01*", "backup"]  # the last day
+    assert on("2027-01-04") == "late" and look() == ["plan-2027-01*", "backup"]
+    assert on("2027-01-10") == "" and on("2027-01-11") == "late"  # then once a week
 
     app = new_app(now="2026-12-21T12:00:00")
-    assert app.page.locator(".bell").is_hidden()  # nothing to say to someone new
+    page = app.page
+    assert level() == ""  # nothing to say to someone new
+    app.click(".bell")
+    assert "All Caught Up" in page.locator("#app").inner_text()
+
+
+def test_backup_reminder(new_app, server):
+    def said(day, log, backed=""):
+        app = new_app(json.dumps(plan(log)), now=f"{day}T12:00:00")
+        app.page.evaluate("x => localStorage.setItem('habitTree.backed', x)", backed)
+        app.page.reload()
+        app.click(".bell")
+        found = app.page.locator("#note-backup")
+        return " ".join(found.inner_text().split()) if found.count() else ""
+
+    assert said("2026-12-31", ["2026-12-03"]) == ""
+    assert said("2027-01-01", ["2026-12-03"]) == "You Have No Backup Your data is only on this device. Back Up"
+    assert said("2027-01-31", ["2026-12-04"]) == ""  # December was not a whole month
+    assert said("2027-02-01", ["2026-12-04"]).startswith("You Have No Backup")
+    assert said("2027-01-07", ["2026-12-03"], "2026-12-25") == ""  # too recent to call old
+    assert said("2027-01-08", ["2026-12-03"], "2026-12-25") == "Your Last Backup Is Old You last backed up on December 25. Back Up"
+    assert said("2027-01-31", ["2026-12-03"], "2027-01-01") == ""
+
+
+def test_new_features(new_app, server):
+    def start(day, log):
+        app = new_app(json.dumps(plan(log)), committed=True, now=f"{day}T12:00:00")
+        app.click(".bell")
+        return app, lambda: app.page.locator("#note-dashboard").count()
+
+    app, shown = start("2027-01-10", ["2026-12-20"])
+    assert shown() == 1
+    app.click("#note-dashboard")
+    assert app.page.locator("h1").inner_text() == "Dashboard"
+    app.click(".bell")
+    assert shown() == 0  # opening it closes it
+    assert start("2027-02-01", ["2026-12-20"])[1]() == 1 and start("2027-02-02", ["2026-12-20"])[1]() == 0  # 30 days
+    assert start("2027-01-10", ["2027-01-05"])[1]() == 0  # never the old version
 
 
 def test_payouts(new_app, server):
@@ -625,12 +672,12 @@ def test_payouts(new_app, server):
     head = lambda: app.page.locator(".solo").inner_text()
     toast = lambda: app.page.locator("#toast").inner_text()
     app.click(".bell")
-    assert "$50.00 earned" in app.page.locator("#note-pay-2026-12").inner_text()
+    assert " ".join(app.page.locator("#note-pay").inner_text().split()) == "December Has Ended Pay yourself the $50.00 you earned. Mark Paid"
     app.click("[data-paid='2026-12']")
     asked = app.page.locator("#ask").inner_text()
     assert "Mark December as Paid?" in asked and "You earned $50.00. This locks after Jan 8." in asked and "paid" not in app.stored()
     app.click("[data-a=yes]")
-    assert app.stored()["paid"] == {"2026-12": {"amount": 50, "on": "2027-01-05"}} and app.page.locator("#note-pay-2026-12").count() == 0
+    assert app.stored()["paid"] == {"2026-12": {"amount": 50, "on": "2027-01-05"}} and app.page.locator("#note-pay").count() == 0
     app.dash("payouts")
     assert rows() == ["Jan 2027 So far $0.00", "Dec 2026 Locks after Jan 8 $50.00"] and head() == "All Paid"
 
@@ -698,7 +745,7 @@ def test_a_month_is_paid_after_its_last_week(new_app, server):
     # the week of December 27 belongs to December, and ends on January 2
     app = new_app(json.dumps(plan(["2026-12-07"], cadence="weekly", **bonus(20))), committed=True, now="2027-01-02T12:00:00")
     app.click(".bell")
-    assert app.page.locator("[id^=note-pay-]").count() == 0
+    assert app.page.locator("#note-pay").count() == 0
     app.dash("payouts")
     assert "Ready Jan 3" in app.page.locator(".pays").inner_text()
     app.click("[data-paid='2026-12']")
@@ -1061,11 +1108,11 @@ def test_projects_pay(new_app, server):
 def test_unpaid_months_stay(new_app, server):
     state = plan(["2026-10-05", "2026-11-05", "2026-12-05"], created="2026-10-01", bonus={"2026-10": {"amount": 28}})
     app = new_app(json.dumps(state), now="2027-01-05T12:00:00")
-    note = app.page.locator("[id^=note-pay-]")
+    note = app.page.locator("#note-pay")
     app.click(".bell")
-    assert "Pay Yourself for 3 Months" in note.inner_text() and "$3.04 earned" in note.inner_text()
-    app.click("[id^=note-pay-] [data-a=payouts]", "[data-paid='2026-12']", "[data-a=yes]", "[data-paid='2026-11']", "[data-a=yes]", ".bell")
-    assert "Pay Yourself for October" in note.inner_text()  # an older month is not forgotten
+    assert "3 Months Have Ended" in note.inner_text() and "$3.04 you earned" in note.inner_text()
+    app.click("#note-pay", "[data-paid='2026-12']", "[data-a=yes]", "[data-paid='2026-11']", "[data-a=yes]", ".bell")
+    assert "October Has Ended" in note.inner_text()  # an older month is not forgotten
 
 
 def test_punch_amounts(new_app, server):
@@ -1730,7 +1777,7 @@ def test_celebrations_can_be_turned_off(new_app, server):
 
 
 def test_reminders_can_be_turned_off(new_app, server):
-    app = new_app(json.dumps({**sample_state(), "log": {day(-9): ["h1"]}}))
+    app = new_app(json.dumps({**sample_state(), "log": {day(-70): ["h1"]}}))
     note = lambda i: app.page.locator(f"#app [id^=note-{i}]").count()
     app.click(".bell")
     assert note("backup") == 1 and note("plan") >= 1
@@ -1738,12 +1785,14 @@ def test_reminders_can_be_turned_off(new_app, server):
     assert app.page.locator("[data-flip=backup]").get_attribute("aria-checked") == "false"
     app.click(".bell")
     assert note("backup") == 0 and note("plan") >= 1
+    level = lambda: app.page.locator(".bell").get_attribute("data-level")
     app.click("[data-a=back]", "[data-flip=plan]", "[data-flip=pay]", "[data-flip=news]")
-    assert app.page.locator(".bell").is_hidden()
+    assert level() == ""
+    app.page.evaluate("localStorage.removeItem('habitTree.seen')")
     app.page.reload()
-    assert app.page.locator(".bell").is_hidden()
+    assert level() == ""
     app.click("[data-tab=settings]", "[data-flip=backup]")
-    assert app.page.locator(".bell").is_visible()
+    assert level() == "calm"
 
 
 def test_help_pages(new_app, server):

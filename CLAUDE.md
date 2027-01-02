@@ -128,6 +128,8 @@ General:
 - Popovers are for a question, a picker, or a short note. They open in the middle over a dim, blurred page that does not scroll. A note is two lines at most on a phone. `ask()` asks in one sentence, `askTitled()` has a title with a gray note, `pickBox()` holds the day and month pickers, and `streakBox()` is the streak and every goal.
 - The buttons at the top right keep one order on every tab: the tab's own, the bell, then the flame, which never moves.
 - A table's title is the first label in its header line.
+- No contractions in labels or titles. They are fine in sentences.
+- Anything that asks for something says what happened, why it matters, and what to do, and names the action instead of a status.
 - Text links are muted and plain. Underline only links inside a sentence or message.
 - Labels left, values right. Stack fields that hold more than one value.
 - Show every dollar amount to the cent.
@@ -209,8 +211,15 @@ Settings:
 
 Messages:
 
-- Notifications open as a view from a bell, there only while something waits. There are four kinds: plan a month (this one, or the next from 3 days before it starts), pay yourself for finished months, back up (a week after the first check-off, then every 30 days), and new features (`NEWS`). Each goes away once handled. Each kind can be turned off in Settings. Not Now hides one for 7 days. What was hidden and the last backup are saved on the device, in `habitTree.notices` and `habitTree.backed`.
-- The bell reminds about every unpaid month in the past year. It cannot reach a phone while the app is closed.
+- Notifications open as a view from the bell, which is on every tab. Each row says what happened, why it matters, and what to do, in that order. The word at the right is the action, never a status, and the whole row does it or opens the place to do it.
+- A notification stays until it is done. Nothing puts one off or clears it. Opening the view only clears the bell's dot, and a title is bold until then. The day each was last seen is in `habitTree.seen`, and a new dot shows when its `since` is later than that.
+- The color says how urgent it is, on the row's line, its action, and the bell's dot, which takes the most urgent unseen one: red for late, orange for something to do, gray for everything else.
+- There are four kinds, and each can be turned off in Settings:
+  - Commit to a month: from 3 days before it starts. The dot returns on the 1st, 3rd, and 4th, then weekly. Red after the 3rd, except with Finance Mode off.
+  - Pay yourself: every finished month still unpaid in the past year. The dot returns weekly. The money moves outside the app, so the note says to pay and the action is Mark Paid.
+  - Back up: once a month, after a month ends. The first comes after one whole month of use, and later ones only when the last backup (`habitTree.backed`) is from before the month ended and at least 14 days old. Gray, so it never suggests the data is in danger. `protect()` also asks the browser not to clear the data.
+  - New features (`NEWS`), for any part of the app: for 30 days from `on`, the day that version goes live, and only for someone who used the app before then. Opening it closes it. Set `on` when going live, and remove old entries.
+- The bell cannot reach a phone while the app is closed.
 - Filling a bar plays a shine. Filling the daily count, the month's habits, the projects, or the month's money opens the streak's popover, with only the title and the note changed. The view never changes by itself. One popover covers everything a tap completes, and is named for the biggest goal. Each goal shows it once, per day or per month, tracked on the device in `habitTree.cheered`. There is no confetti. Reduced motion turns the animation off.
 - The flame shows the streak: days in a row with at least one check-off of any kind. It fills in By Day's shades as the daily habits get done.
 - Notes save as they are typed.
