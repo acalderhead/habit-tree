@@ -152,7 +152,7 @@ Punch Card:
 - The views: Daily, Weekly (every 2 weeks and monthly too), Projects, and All. The choice is saved in `habitTree.view`. An orange underline marks Weekly or Projects when something in it is due soon, today only.
 - Daily shows the week's days so far, and Weekly the 3 weeks before. Today's column is shaded from top to bottom. A run of misses that still counts is orange for one and red for more.
 - Pays is what each hole pays, or what it paid. Past the month's full amount, that is $0.00.
-- A past day is locked, with gray holes. The pencil at the top right unlocks it, and turns into a check. The line under the bars says so without a second link, and a tap on a gray hole offers to edit the day. A lock in the pencil's place means the month is paid, and `paidText()` says whether it can still be unlocked.
+- A past day is locked, with gray holes. The pencil at the top right unlocks it, and turns into a check. The line under the bars says so without a second link, and a tap on a gray hole asks whether to edit the day. In a paid month that can still be unlocked, it offers to open Payouts. A lock in the pencil's place means the month is paid, and `paidText()` says whether it can still be unlocked.
 - "Due soon" means still open with 2 days left in the week, 3 in the 2 weeks, 5 in the month, or 7 in a project's due month.
 - A week, 2 weeks, or month counts once, toward the month that holds most of its days (`home()`), and stays open until it ends. Money follows the same rule.
 - A past day shows progress, notes, and totals as of that day. Names and due months are not kept by date, so edits to them show on past days too.

@@ -455,11 +455,11 @@ const groupStatus = hs => {
 const streak = (id, k = today()) => { let n = 0; if (!(id ? done(k, id) : (S.log[k] || []).length)) k = add(k, -1); while (id ? done(k, id) : (S.log[k] || []).length) { n++; k = add(k, -1); } return n; };
 const editable = () => !paidOn(day.slice(0, 7)) && (day === today() || unlocked === day);
 const paidText = m => `${monthName(m)} is paid${undoUntil(m) ? ". You can unlock it in Payouts." : " and locked."}`;
-const saysPaid = m => { undoUntil(m) ? toast(`You can unlock ${monthName(m)} through ${longDay(undoUntil(m))}.`, "payouts", "Payouts") : toast(paidText(m)); return true; };
+const saysPaid = m => { undoUntil(m) ? ask(`${monthName(m)} Is Paid`, `You can unlock it through ${longDay(undoUntil(m))}.`, "Open Payouts", () => openDash("payouts")) : toast(paidText(m)); return true; };
 /* true, with the reason on screen, when the day cannot be changed. A week at a month's edge can belong to a paid month. */
 const refuse = h => {
   const m = [day.slice(0, 7), h && !isOkr(h) ? home(h, day) : ""].find(paidOn); if (m) return saysPaid(m);
-  if (!editable()) { toast("This day is locked.", "unlock", "Edit Day"); return true; }
+  if (!editable()) { ask("Edit This Day?", `${longDay(day)} is locked because it has passed.`, "Edit Day", () => { unlocked = day; render(); }); return true; }
   return false;
 };
 

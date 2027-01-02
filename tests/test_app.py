@@ -1558,8 +1558,18 @@ def test_locked_day_explains_itself(new_app, server):
     app.click("[data-go='-1']")
     app.page.locator("#today [data-t=h1]").click(force=True)
     assert "2026-12-22" not in app.stored()["log"]
-    app.click("#toast [data-a=unlock]", "[data-t=h1]")
+    assert " ".join(app.page.locator("#ask").inner_text().split()) == "Edit This Day? December 22 is locked because it has passed. Cancel Edit Day"
+    app.click("#ask [data-a=yes]", "[data-t=h1]")
     assert app.stored()["log"]["2026-12-22"] == ["h1"]
+
+    # a paid month offers Payouts while it can still be unlocked
+    state = {**plan(december(3)), "paid": {"2026-12": {"amount": 1, "on": "2027-01-03"}}}
+    app = new_app(json.dumps(state), now="2027-01-04T12:00:00")
+    app.click("[data-a=calendar]", "[data-month='-1']", "[data-day='2026-12-20']")
+    app.page.locator("#today [data-t=h1]").click(force=True)
+    assert " ".join(app.page.locator("#ask").inner_text().split()) == "December Is Paid You can unlock it through January 6. Cancel Open Payouts"
+    app.click("#ask [data-a=yes]")
+    assert app.page.locator("[data-pick=dash][data-v=payouts][aria-pressed=true]").count() == 1
 
 
 def test_reorder(new_app, server):
@@ -1598,7 +1608,8 @@ def test_past_day_shows_progress_as_of_that_day(new_app, server):
     app.click("[data-go='-1']")
     app.click("[data-h=h1]")
     app.page.click("#app [data-task=t0]", force=True)  # marked as disabled, but a tap explains why
-    assert "locked" in app.page.locator("#toast").inner_text()
+    assert "locked" in app.page.locator("#ask").inner_text()
+    app.click("#ask [data-a=no]")
     app.click("[data-a=back]")
     assert value() == "0 of 3"
     app.click("[data-a=unlock]")
