@@ -12,7 +12,7 @@ Personal, mobile-first habit tracker, styled as a punch card. The repository, th
 - Past earnings do not change when a habit's value changes. Read values with `valueOn(habit, day)`, never `habit.value`, for anything tied to a date.
 - A monthly bonus is a ceiling, never exceeded. `bonusTo()` applies the cap. The running total is rounded to the cent and a check-off pays the difference, so payouts are whole cents, differ by a cent at most, and add up to the month's amount. A rate that is not a whole number of cents is shown with "~".
 - A committed month changes only through another commit, and only as its rules allow (see Commitments). Adding or editing an item never moves another item's pay.
-- A paid month is history. Its days, notes, and finished tasks cannot be edited, and marking it paid cannot be undone. `refuse()` guards the check-offs. A month can be paid once its last week has ended (`closesOn()`), after a question.
+- A paid month is history. Its days, notes, and finished tasks cannot be edited. Marking it paid can be undone for 3 days (`undoUntil()`), in case it was a mistake, and never after that. `refuse()` guards the check-offs. A month can be paid once its last week has ended (`closesOn()`), after a question.
 - An amount already committed is never split again by a newer method. `draftOf()` shows the stored amounts until something in the draft changes.
 - Inactive habits never count against the user: they have no status, no due count, and no bonus.
 - A first visit starts empty. All data stays in the visitor's own browser.
@@ -122,8 +122,12 @@ General:
 - Names have at most 24 characters and 165 px, so they never wrap. Below 390 px they are 15 px.
 - Everyday words only: Habit and Project, never KPI or OKR, on screen. The stored `kind` stays `"okr"`.
 - There is no + anywhere. Add is a button in All Items, and an empty list offers to add an item.
-- The app is a phone app at every screen size: one centered column, 430 px at most (`--page`), with sheets and tabs the same width. Add no layout for wide screens.
-- Sheets come down from the top, because the phone keyboard covers the bottom. They shrink to fit above it. The page behind them does not scroll.
+- The app is a phone app at every screen size: one centered column, 430 px at most (`--page`), with the tabs the same width. Add no layout for wide screens.
+- Anything long enough to read or work in is a view of its own (`PAGES`), not a popover: an item, a group, Notifications, How Money Is Split, How It Works, About, and the forms. A view opens over its tab, shows only an X at the top right, and goes back to the same place in that tab.
+- Views go one layer deep. A view never opens a second one on top: a link inside one swaps it, and the X still goes straight to the tab.
+- Popovers are for a question, a picker, or a short note. They open in the middle over a dim, blurred page that does not scroll. A note is two lines at most on a phone. `ask()` asks in one sentence, `askTitled()` has a title with a gray note, `pickBox()` holds the day and month pickers, and `streakBox()` is the streak and every goal.
+- The buttons at the top right keep one order on every tab: the tab's own, the bell, then the flame, which never moves.
+- A table's title is the first label in its header line.
 - Text links are muted and plain. Underline only links inside a sentence or message.
 - Labels left, values right. Stack fields that hold more than one value.
 - Show every dollar amount to the cent.
@@ -135,14 +139,14 @@ General:
 Lists as trees:
 
 - Each group is a tree, with lines from a name to what is under it: its items and the groups inside it, in one shared order (`inOrder()`). Groups hold other groups one level deep (`parent`). Habits and projects never hold groups.
-- A project is a group of its tasks. Tasks finished in an earlier month show only in its panel. A project without tasks has one hole, which marks it complete.
-- On Punch Card and in Commitment, a name opens its panel. In All Items, it opens the page to edit it.
+- A project is a group of its tasks. Tasks finished in an earlier month show only on its page. A project without tasks has one hole, which marks it complete.
+- On Punch Card, in Commitment, and in Progress, a name opens its page. In All Items, it opens the page to edit it.
 
 Punch Card:
 
 - The date row: a day back at the far left, the date, a double arrow back to today, and a day forward at the far right. The double arrow shows only away from today, and keeps its space. The date opens a calendar of plain days, always six weeks tall. Nothing goes before the first day (`firstDay()`).
 - The toggle comes right after the date, then the bars, then one line on what a tap does. Plan has the same rows.
-- Two bars: Done, with one segment for each hole on the page, and Earned. Past 40 holes the first bar is plain. Earned is the day's money in Daily, and the month so far in the other views.
+- Two bars: Earned, then Done, with one segment for each hole on the page. Past 40 holes that bar is plain. Earned is the day's money in Daily, and the month so far in the other views.
 - The views: Daily, Weekly (every 2 weeks and monthly too), Projects, and All. The choice is saved in `habitTree.view`. An orange underline marks Weekly or Projects when something in it is due soon, today only.
 - Daily shows the week's days so far, and Weekly the 3 weeks before. Today's column is shaded from top to bottom. A run of misses that still counts is orange for one and red for more.
 - Pays is what each hole pays, or what it paid. Past the month's full amount, that is $0.00.
@@ -151,11 +155,11 @@ Punch Card:
 - A week, 2 weeks, or month counts once, toward the month that holds most of its days (`home()`), and stays open until it ends. Money follows the same rule.
 - A past day shows progress, notes, and totals as of that day. Names and due months are not kept by date, so edits to them show on past days too.
 
-Plan, which is still being settled (see IDEAS.md):
+Plan:
 
 - The same rows as Punch Card: the month, back to the first and up to the next, then the toggle between Commitment and All Items, then the total and the misses allowed. The total and the misses allowed have the label at the left and the value at the right with a pencil, edited in place as in Settings (`field()`). The total and misses are not bars.
-- A weight of 0× tracks an item without paying for it. It takes no share of the total, and shows no amount and no boost. It is left out of every count, of a complete day, week, or month, and of Days You Miss Most. It is never marked as due soon. Tracked segments come last in the bar, outlined in slate blue (`--track`), and fill from their own left. The hole uses the same color when done, because the app's blue means it counts. A plain `slateblue` is too close to that blue to tell apart. With Finance Mode off, weights do not apply, so every item counts.
-- Commitment has the weights 0×, 1×, 2×, and 4×, a square switch for Boost, and what each item can pay. Boost adds half again to the item's own weight. All six settings pay differently. Weights are never called low, medium, or high, because everything tracked matters.
+- A weight of 0× tracks an item without paying for it. It takes no share of the total, and shows no amount and no boost. It is left out of every count, of a complete day, week, or month, and of By Weekday. It is never marked as due soon. Tracked segments come last in the bar, outlined in slate blue (`--track`), and fill from their own left. The hole uses the same color when done, because the app's blue means it counts. A plain `slateblue` is too close to that blue to tell apart. With Finance Mode off, weights do not apply, so every item counts.
+- Commitment has the weights 0×, 1×, 2×, and 4×, a check box for Boost, and what each item can pay. The four weights share one gray track, and the chosen one has a round dot, white in dark mode and black in light. It is never blue, which means done. The weights are named only in the header. Boost adds half again to the item's own weight. All six settings pay differently. Weights are never called low, medium, or high, because everything tracked matters.
 - Ideas are items waiting to start.
 - Nothing counts until it is committed. The bar above the tabs says what would be added, tracked, or removed, and what earned money would become. Undo Changes drops the draft.
 - A finished month is read only, and shows what each item earned.
@@ -177,10 +181,19 @@ Adding and editing, one page for both (`itemform` and `groupform`):
 
 Dashboard:
 
-- The month's bars, Activity with its weekly line, and links to Payouts, Days You Miss Most, and All Time. Weekly and Projects open Punch Card at that view.
-- The weekly line shows Done (habit check-offs) or Earned, opens on Done, and shows only Done with finance mode off. The choice is saved in `habitTree.line`.
-- Activity and the weekly line share one scroll, and cover the past year: this week and the 52 before it. Each point on the line sits under its week's column, so both use the same grid columns. This week's point is hollow. Tapping a week shows its amount in the heading. All Time opens both in a sheet, from the first check-off on, where January is labeled with its year. Activity scrolls sideways on a phone, without a scroll bar, and opens on this week. A thin line outlines each month. Squares have four levels: blank, up to a third done, up to two thirds, and more.
-- Days You Miss Most counts daily habits only, up to yesterday.
+- Three views, each for one question: Progress (this month, or an earlier one), Trends (the past year), and Payouts. It opens on Progress. Nothing here changes data except Payouts.
+- Progress has up to four bars, Earned, Daily, Weekly, and Projects, and each one filters the list under it. Every row reads name, bar, count, then percent, with the highest percent first. The small % and $ switch changes only the last column, so no row moves. The Daily bar is out of the whole month, and a row is out of what has come due so far.
+- Trends stacks By Day, By Week, and By Month in one sideways scroll that opens on this week. They share the same columns, so a week sits under its days. By Weekday is below. All Time appears once there is more than a year of data.
+- Each chart has one short phrase in its corner. It answers the chart's question until something is tapped, and then describes that. A tap holds, and a tap anywhere else lets go.
+- By Month is two upright blue bars for each month, percent done and dollars earned. Months are evenly spaced, so each pair stays under its own name.
+- Shades of one color show a numerical scale, as in By Day, and never separate categories.
+- Say what was done or earned, not what was missed.
+- Payouts lists the newest 12 months, and older ones fold up under them. They open by themselves while one is unpaid. The circle is at the end of the row, under Paid.
+
+An item's page (`itemView()`), one layout for every tab:
+
+- The top is for the tab it came from: the day in Punch Card, the month's plan in Plan, and the month's progress in Dashboard, where nothing can be changed. The second button differs the same way: Mark Done, or Add and Remove. Dashboard has none.
+- Below that it is the same everywhere: By Day and By Month, then Setup and Results side by side, then notes, the three newest first.
 
 Settings:
 
@@ -188,18 +201,19 @@ Settings:
 - On or off is a square checkbox, black when on. Round holes are only for punching.
 - Text that can be typed sits in a locked field that looks plain, with a pencil. Tapping it puts a cursor at the end of the text, with no box and no movement, and the pencil turns into a check. A test compares the pixels.
 - The theme is saved in `habitTree.theme`, never in a backup. Without one, the app follows the device. Match Device is the default, and comes last.
-- Each kind of notification has its own row with a checkbox, never a sheet of them. `habitTree.muted` lists the ones that are off. Celebrations off (`habitTree.cheers`) stops the goal popover, not the shine.
-- How It Works and About are pages (`PAGES`), not sheets: they scroll like a tab, have no icon below, keep Settings marked, and close with an X back to where Settings was. Both are drafts to be reviewed. Keep the guide true when a screen changes. About shows the version, what is new, where data is kept, and the font and icon credits.
+- Each kind of notification has its own row with a checkbox. `habitTree.muted` lists the ones that are off. Celebrations off (`habitTree.cheers`) stops the goal popover, not the shine.
+- How It Works and About are both drafts to be reviewed. Keep the guide true when a screen changes. About shows the version, what is new, where data is kept, and the font and icon credits.
 - An import keeps what it replaced in `habitTree.undo` for 3 days, so it can be undone. Undo sits under Import Backup as a sub-item. Every export and import has its own row, and shows the day it was last used beside the arrow (`habitTree.last-export` and so on). Erasing removes that copy too, and asks twice, with red buttons. The second one counts down three seconds before it works. If there is no room for it, the app says so and asks again.
 - Exports save a file. In the claude.ai preview they go through its `downloads` capability, which the artifact has to declare, and copy to the clipboard only if that is missing.
 - The spreadsheet is a CSV file with one row for each time a habit was due, misses included, and one for each finished task. Anything still open is left out. Its Earned column adds up to everything earned, and is left out with finance mode off. Text that starts like a formula gets an apostrophe in front.
 
 Messages:
 
-- Notifications open from a bell, there only while something waits. There are four kinds: plan a month (this one, or the next from 3 days before it starts), pay yourself for finished months, back up (a week after the first check-off, then every 30 days), and new features (`NEWS`). Each goes away once handled. Each kind can be turned off in Settings. Not Now hides one for 7 days. What was hidden and the last backup are saved on the device, in `habitTree.notices` and `habitTree.backed`.
+- Notifications open as a view from a bell, there only while something waits. There are four kinds: plan a month (this one, or the next from 3 days before it starts), pay yourself for finished months, back up (a week after the first check-off, then every 30 days), and new features (`NEWS`). Each goes away once handled. Each kind can be turned off in Settings. Not Now hides one for 7 days. What was hidden and the last backup are saved on the device, in `habitTree.notices` and `habitTree.backed`.
 - The bell reminds about every unpaid month in the past year. It cannot reach a phone while the app is closed.
-- Filling a bar plays a shine. Filling the daily count, the month's habits, the projects, or the month's money opens a popover with the streak, a few figures, and a button to Dashboard. The view never changes by itself. One popover covers everything a tap completes. Each goal shows it once, per day or per month, tracked on the device in `habitTree.cheered`. There is no confetti. Reduced motion turns the animation off.
-- Notes save as they are typed. The item's panel lists earlier ones under the box, newest first.
+- Filling a bar plays a shine. Filling the daily count, the month's habits, the projects, or the month's money opens the streak's popover, with only the title and the note changed. The view never changes by itself. One popover covers everything a tap completes, and is named for the biggest goal. Each goal shows it once, per day or per month, tracked on the device in `habitTree.cheered`. There is no confetti. Reduced motion turns the animation off.
+- The flame shows the streak: days in a row with at least one check-off of any kind. It fills in By Day's shades as the daily habits get done.
+- Notes save as they are typed.
 
 ## Conventions
 

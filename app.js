@@ -1,8 +1,8 @@
 /* Habit Investor: all data lives in this browser's localStorage under one key. */
 (() => {
-const KEY = "habitTree.v1", VERSION = 36; /* the same number as in sw.js */
+const KEY = "habitTree.v1", VERSION = 37; /* the same number as in sw.js */
 const $ = s => document.querySelector(s);
-const app = $("#app"), sheet = $("#sheet"), scrim = $("#scrim"), dialog = $("#ask");
+const app = $("#app"), dialog = $("#ask");
 const framed = self !== top; /* a claude.ai preview blocks browser dialogs, and saves files its own way */
 let saver = null;
 if (framed && window.claude) claude.use("downloads").then(x => { saver = x; }, () => {});
@@ -374,7 +374,7 @@ const monthStats = (k, all = S.habits) => {
 const paidOn = m => !!(S.paid || {})[m];
 const earnedIn = m => monthStats(m === thisMonth() ? today() : `${m}-${daysIn(m)}`).got;
 const owed = m => { const x = Math.round((earnedIn(m) - ((S.paid || {})[m] || { amount: 0 }).amount) * 100) / 100; return x > 0 ? x : 0; };
-const payMonth = m => { S.paid = { ...S.paid, [m]: { amount: cents(earnedIn(m)), on: today() } }; save(); };
+const payMonth = m => { const was = paidOn(m) ? S.paid[m] : undefined; S.paid = { ...S.paid, [m]: { amount: cents(earnedIn(m)), on: today(), ...(was ? { was } : {}) } }; save(); };
 /* the last day a month can still earn: its last week, or 2 weeks, may run into the next month */
 const closesOn = m => S.habits.filter(h => !isOkr(h) && LENGTH[cadence(h, m)] && bonusOn(h, m + "-01")).reduce((day, h) => { const s = periodsIn(h, m).pop(), e = add(s, LENGTH[cadence(h, m)] - 1); return e > day ? e : day; }, `${m}-${daysIn(m)}`);
 const payable = m => today() > closesOn(m);
@@ -452,7 +452,7 @@ const groupStatus = hs => {
 };
 const streak = (id, k = today()) => { let n = 0; if (!(id ? done(k, id) : (S.log[k] || []).length)) k = add(k, -1); while (id ? done(k, id) : (S.log[k] || []).length) { n++; k = add(k, -1); } return n; };
 const editable = () => !paidOn(day.slice(0, 7)) && (day === today() || unlocked === day);
-const saysPaid = m => { toast(`${monthName(m)} is paid, so it can't change.`); return true; };
+const saysPaid = m => { undoUntil(m) ? toast(`${monthName(m)} is paid. You can unlock it through ${short(undoUntil(m))}.`, 'payouts', 'Payouts') : toast(`${monthName(m)} is paid, so it can't change.`); return true; };
 /* true, with the reason on screen, when the day cannot be changed. A week at a month's edge can belong to a paid month. */
 const refuse = h => {
   const m = [day.slice(0, 7), h && !isOkr(h) ? home(h, day) : ""].find(paidOn); if (m) return saysPaid(m);
@@ -479,46 +479,28 @@ const loggedDays = () => Object.keys(S.log).filter(k => k <= today() && S.log[k]
 const allWeeks = () => { const t = today(); return Math.max(17, (dayNumber(weekStart(t)) - dayNumber(weekStart(earnDays()[0] || t))) / 7 + 1); }; /* 17 fill a phone */
 const dayName = memo(k => fmt(k, { month: "short", day: "numeric", year: "numeric" }));
 const heat = (id, sel, below, all) => {
-  const weeks = all ? allWeeks() : YEAR;
+  const weeks = all ? allWeeks() : YEAR, more = below ? roomFor() : 0;
   const t = today(), begin = firstDay(), start = add(weekStart(t), -7 * (weeks - 1)); let h = "", months = "", lines = "";
-  for (let i = 0; i < weeks * 7; i++) {
+  for (let i = 0; i < (weeks + more) * 7; i++) {
     const k = add(start, i), week = Math.floor(i / 7); let r = 0, tip;
     /* a month is named over the week its first day falls in, if there is room */
     if (+k.slice(8) === 1) lines += `<i style="grid-column:${week + 1}"></i>`;
-    if (+k.slice(8) === 1 && week < weeks - 2) months += `<span style="grid-column:${week + 1}/span 3">${all && k.slice(5, 7) === "01" ? k.slice(0, 4) : fmt(k, { month: "short" })}</span>`;
+    if (+k.slice(8) === 1 && week < weeks + more - 2) months += `<span style="grid-column:${week + 1}/span 3">${all && k.slice(5, 7) === "01" ? k.slice(0, 4) : fmt(k, { month: "short" })}</span>`;
     if (k > t) continue;
     if (id) { r = done(k, id) ? 1 : 0; tip = r ? "Done" : "Not done"; }
     else { const s = dayStats(k); r = dayShare(s); tip = `${s.n} of ${s.of} done${finance() ? `, ${money(s.got)}` : ""}`; }
     const label = `${dayName(k)}: ${tip}`;
     /* outline each month: a line on every side where the next square is another month, or there is none */
-    const row = i % 7, n = +k.slice(8), edge = [row === 0 || n === 1 ? "et" : "", row === 6 || k === t ? "eb" : "", week === 0 || n <= 7 ? "el" : "", add(k, 7) > t ? "er" : "", sel && k === day ? "sel" : ""].filter(Boolean).join(" ");
+    const row = i % 7, n = +k.slice(8), edge = [row && n === 1 ? "et" : "", week && n <= 7 ? "el" : "", sel && k === day ? "sel" : ""].filter(Boolean).join(" ");
     h += `<button type="button" data-day="${k}" class="${edge}" style="background:${lvl(r)}" title="${label}" aria-label="${label}" ${k < begin ? "disabled" : ""}></button>`;
   }
-  return `<div class="hms" style="--n:${weeks}"><div class="hm">${h}</div><div class="hmm">${months}</div>${below ? below(lines, weeks, all) : ""}</div>`;
+  return `<div class="hms" style="--n:${weeks + more}"><div class="hm">${h}</div><div class="hmm">${months}</div>${below ? below(lines, weeks, all) : ""}</div>`;
 };
-/* what the line can show. Done counts habit check-offs; a project worked on is not done. */
-const LINES = {
-  done: ["Done", k => S.habits.filter(h => !isOkr(h) && done(k, h.id)).length, v => `${v} done`],
-  earned: ["Earned", k => S.habits.reduce((t, h) => t + earnedOn(h, k), 0), money]
-};
-let line = pref("line") === "earned" ? "earned" : "done";
-/* one amount per week, drawn under the squares: one point per column, in the same scroll. It starts at the first week with a check-off. */
-const weekLine = (months, weeks, ever) => {
-  const [name, count, text] = LINES[finance() ? line : "done"];
-  const from = add(weekStart(today()), -7 * (weeks - 1)), first = dayNumber(from), sums = Array(weeks).fill(0), days = earnDays().filter(k => k >= from);
-  const col = k => Math.floor((dayNumber(k) - first) / 7), begin = days.length ? col(days[0]) : weeks - 1;
-  days.forEach(k => { sums[col(k)] += count(k); });
-  const top = Math.max(...sums) || 1, y = v => 100 - v / top * 100, all = `${text(sums.reduce((a, b) => a + b, 0))} ${ever ? "all time" : "past year"}`;
-  const path = sums.slice(begin).map((v, i) => `${i ? "L" : "M"}${(begin + i) * 18 + 7.5} ${y(v)}`).join(""); /* 15 wide and 3 apart, stretched to fit */
-  const points = sums.map((v, i) => { const k = add(from, i * 7), label = `${short(k)} to ${short(add(k, 6))}: ${text(v)}`; return `<button type="button" tabindex="-1" data-week="${label}" class="${i === weeks - 1 ? "now" : ""}" style="--y:${y(v)}%" title="${label}" aria-label="${label}"></button>`; }).join("");
-  return `<div class="stick">${finance() ? pick("line", "Show", Object.entries(LINES).map(([k, x]) => [k, x[0]]), line) : ""}<div class="sh"><${ever ? "h3" : "h2"}>${name} by Week</${ever ? "h3" : "h2"}><span class="total" data-all="${all}">${all}</span></div></div>
-  <div class="ln"><div class="lnm">${months}</div><svg viewBox="0 0 ${weeks * 18 - 3} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${path}"/></svg><div class="lnw">${points}</div></div>`;
-};
-/* pointing at or tapping a week shows its amount in the heading */
-const readWeek = b => {
-  const old = $("[data-week].at"), text = (x, all) => { const out = x.closest(".hms").querySelector(".total"); out.textContent = all ? out.dataset.all : x.dataset.week; };
-  if (old) { old.classList.remove("at"); text(old, true); }
-  if (b) { b.classList.add("at"); text(b); }
+/* Pointing at a week shows it in the heading, and a tap holds it there until the same week, or anywhere else, is tapped. */
+const readWeek = (b, hold) => {
+  const old = $("[data-week].at"), out = x => x.closest(".hms").querySelector(".total"), again = hold && b.classList.contains("held");
+  if (old) { old.classList.remove("at", "held"); out(old).textContent = out(old).dataset.all; }
+  if (b && !again) { b.classList.add("at"); b.classList.toggle("held", !!hold); out(b).textContent = b.dataset.week; }
 };
 
 /* daily habits done and due on each day of the week, up to yesterday, because today is not over */
@@ -527,15 +509,6 @@ const weekdays = () => {
   for (let k = loggedDays()[0] || t; k < t; k = add(k, 1)) { const x = list[parse(k).getDay()]; habitsOn(k).filter(isDue(k)).forEach(h => { x.of++; if (done(k, h.id)) x.n++; }); }
   return list;
 };
-const weekdaySheet = () => {
-  open = { type: "weekday" };
-  const list = weekdays(), rate = x => x.of ? x.n / x.of : 1, low = Math.min(...list.map(rate)), worst = list.filter(x => rate(x) === low), name = i => fmt(add("1970-01-04", i), { weekday: "long" });
-  /* a day is named only once every day has come up, and only if it stands alone */
-  const all = list.every(x => x.of), most = all && worst.length === 1;
-  show(`<div class="shd"><h2>Days You Miss Most</h2>${X_BTN}</div><p class="tip">${most ? `You miss ${name(list.indexOf(worst[0]))} most.` : all ? "No single day stands out." : "This fills in after a full week."} These are your daily habits, done out of due.</p>
-  <ul class="wd">${list.map((x, i) => `<li${most && x === worst[0] ? ` class="low"` : ""}><span>${name(i).slice(0, 3)}</span><div class="bar"><i style="width:${x.of ? x.n / x.of * 100 : 0}%"></i></div><span>${x.n} of ${x.of}</span></li>`).join("")}</ul>`);
-};
-
 /* ---------- lists as trees ---------- */
 /* a group's items in the order they were put in */
 const inOrder = list => [...list].sort((a, b) => a.order - b.order);
@@ -619,11 +592,11 @@ const punchTab = () => {
   const got = m ? m.got : sum(pays.filter(x => x.on)), could = m ? m.pool : sum(pays);
   const flag = k => now && on.some(h => KINDS[k][1](h) && dueSoon(h, day)), year = day.slice(0, 4) === today().slice(0, 4) ? {} : { year: "numeric" };
   const date = fmt(day, { weekday: year.year ? "short" : "long", month: "long", day: "numeric", ...year });
-  const heads = { day: () => `<span></span>${[..."SMTWTFS"].map((d, i) => `<i class="${i === dow ? "now" : ""}">${d}</i>`).join("")}`, week: () => `<span>Week of</span>${[-3, -2, -1, 0].map(i => `<i class="${i ? "" : "now"}">${+add(weekStart(day), 7 * i).slice(8)}</i>`).join("")}`, projects: () => `<span></span><i class="now"></i>`, all: () => `<span></span><span></span><i class="now"></i>` }[view]();
+  const heads = { day: () => `<span>${hs.length} ${hs.length === 1 ? "Item" : "Items"}</span>${[..."SMTWTFS"].map((d, i) => `<i class="${i === dow ? "now" : ""}">${d}</i>`).join("")}`, week: () => `<span>Week of</span>${[-3, -2, -1, 0].map(i => `<i class="${i ? "" : "now"}">${+add(weekStart(day), 7 * i).slice(8)}</i>`).join("")}`, projects: () => `<span>${hs.length} ${hs.length === 1 ? "Item" : "Items"}</span><i class="now"></i>`, all: () => `<span>${hs.length} ${hs.length === 1 ? "Item" : "Items"}</span><span></span><i class="now"></i>` }[view]();
   return `${load}${arrows("data-go", ["Day before", day > firstDay()], ["Day after", !now], `<button type="button" class="d" data-a="calendar" aria-label="${date}. Open the calendar"><b>${date}</b>${DOWN}</button>`, `<button type="button" class="back" data-a="today" aria-label="Back to today" ${now ? "disabled" : ""}>${TO_NOW}</button>`)}
   ${pick("view", "Show", Object.entries(KINDS).map(([k, x]) => [k, x[0], (k === "week" || k === "projects") && flag(k)]), view)}
-  ${all.length || !extra.length ? meter(view === "day" ? "count" : "", n, `of ${all.length}`, "Done", all.length ? n / all.length : 0, segments(n, all.length, extra)) : meter("", extra.filter(Boolean).length, `of ${extra.length}`, "Tracked", 0, segments(0, 0, extra))}
   ${finance() ? meter(view === "day" ? "day" : view === "all" ? "month" : "", money(got), could ? `of ${money(could)}` : "", view === "day" ? "Earned" : `Earned in ${monthName(month)}`, could ? got / could : 0) : ""}
+  ${all.length || !extra.length ? meter(view === "day" ? "count" : "", n, `of ${all.length}`, "Done", all.length ? n / all.length : 0, segments(n, all.length, extra)) : meter("", extra.filter(Boolean).length, `of ${extra.length}`, "Tracked", 0, segments(0, 0, extra))}
   ${hs.length ? `${hint(now ? "Tap a circle to mark it done. Use the date to go back." : paidOn(month) ? `${monthName(month)} is paid, so it can't change.` : editable() ? "Tap a circle to change this day." : `This day is locked. <button type="button" data-a="unlock">Edit this day</button>`)}<div id="today" class="tb v-${view}${editable() ? "" : " shut"}" style="--dow:${dow};--c${dow}:28px;--aw:${fitAmounts(hs.map(h => payFor(h) || 0))}px"><div class="r hl"><i></i></div><div class="r cols">${heads}<span>${finance() ? "Pays" : ""}</span></div>${trees(hs, punchRow, list => `<span class="m n">${counted(list).length ? tally(counted(list)) : ""}</span>`)}</div>`
     : `<div id="today" class="none"><b>No ${what}${now ? " Yet" : " on This Day"}</b>${!now ? `<p>New ${what.toLowerCase()} are added from today.</p>` : `${view === "projects" ? "<p>A project is something you finish, split into small tasks.</p>" : ""}<button class="btn p" type="button" data-a="newhabit" ${view === "projects" ? 'data-k="okr"' : ""}>${view === "projects" ? "Add a Project" : "Add a Habit"}</button>`}</div>`}
 `;
@@ -815,17 +788,283 @@ const paintFoot = x => { const foot = $("#pfoot"), html = onForm() ? onPage.id ?
 
 /* ---------- Dashboard and Settings ---------- */
 const row = (label, action, note = "") => `<button class="lnk" type="button" data-a="${action}"><span>${label}</span><span class="m">${note}</span>${RIGHT}</button>`;
+/* ---------- Dashboard: one view for each question ---------- */
+const DASH = { month: "Progress", trends: "Trends", payouts: "Payouts" };
+let dash = "month", only = "all", dashMonth = null, allTime = false, unit = "percent", dashItem = null, dashAt = 0;
+const percent = x => x.of ? `${Math.round(x.n / x.of * 100)}%` : "";
+const outOf = x => `${x.n.toLocaleString("en-US")} of ${x.of.toLocaleString("en-US")}`;
+const sumUp = list => list.reduce((t, x) => ({ n: t.n + x.n, of: t.of + x.of }), { n: 0, of: 0 });
+/* how often a habit was done in month m, out of the times that have come up by day k. What is still open counts only once it is done. */
+const doneBy = (h, k, m = k.slice(0, 7)) => {
+  const out = { n: 0, of: 0 }, open = k === today(), to = closing(k), add1 = (hit, over, live) => { if (hit) { out.n++; out.of++; } else if (over && live) out.of++; }, live = d => activeOn(h, d) && liveOn(h, d) && groupLive(h, d);
+  if (cadence(h, m) === "daily") for (let d = m + "-01"; d <= k; d = add(d, 1)) add1(done(d, h.id), d < k || !open, live(d));
+  else periodsIn(h, m).forEach(s => {
+    const n = LENGTH[cadence(h, m)], e = n ? add(s, n - 1) : `${m}-${daysIn(m + "-01")}`; let hit = false;
+    for (let d = s; d <= e && d <= to && d <= today(); d = add(d, 1)) hit = hit || done(d, h.id);
+    add1(hit, e < to || (e === to && !open), live(e));
+  });
+  return out;
+};
+const habitsIn = m => S.habits.filter(h => !isOkr(h) && !onlyTracked(h, m));
+/* every daily habit on every day of the month, those still to come included */
+const dailyStats = k => { const m = k.slice(0, 7); let n = 0, of = 0; for (let d = m + "-01"; d.slice(0, 7) === m; d = add(d, 1)) habitsOn(d).filter(isDue(d)).forEach(h => { of++; if (d <= k && done(d, h.id)) n++; }); return { n, of }; };
+
+/* what the plan can still pay this month: every chance that is left, taken */
+const stillOpen = m => {
+  const items = (planOf(m) || {}).items || {}, t = today();
+  return cents(S.habits.filter(h => h.id in items && (goalOn(h, m + "-01") || {}).amount).reduce((a, h) => {
+    const left = chances(h, m), tasks = isOkr(h) ? payTasks(h, m) : [];
+    if (isOkr(h)) return a + (tasks.length ? tasksPay(h, m, tasks.filter(x => taskDone(x, t)).length + left) : left ? upTo(h, m) : projectTo(h, t)) - projectTo(h, t);
+    const n = monthCount(h, t); return a + bonusTo(h, m + "-01", n + left) - bonusTo(h, m + "-01", n);
+  }, 0));
+};
+const barOf = x => `<span class="bar"><i style="width:${x.of ? x.n / x.of * 100 : 0}%"></i></span>`;
+/* each bar is also the way to its items: tap one and the list below shows only those */
+const unitSwitch = () => `<div class="unit" role="group" aria-label="Show">${[["percent", "%", "Percent"], ["money", "$", "Earned"]].map(([v, t, l]) => `<button type="button" data-unit="${v}" aria-pressed="${v === unit}" aria-label="${l}"><span>${t}</span></button>`).join("")}</div>`;
+const monthView = (m, k) => {
+  const x = monthStats(k), daily = dailyStats(k), kept = keptStats(k), proj = projectStats(k), share = (a, b) => b ? a / b : 0, cash = hasMoney() && x.pool, sum = sumUp([daily, kept, proj]);
+  const bars = { all: cash ? meter("month", money(x.got), `of ${money(x.pool)}`, "Earned", share(x.got, x.pool)) : meter("", sum.n, `of ${sum.of}`, "Done", share(sum.n, sum.of)),
+    daily: daily.of && meter("count", daily.n, `of ${daily.of}`, "Daily", share(daily.n, daily.of)),
+    weekly: kept.of && meter("kept", kept.n, `of ${kept.of}`, "Weekly", share(kept.n, kept.of), segments(kept.n, kept.of)),
+    projects: proj.of && meter("projects", proj.n, `of ${proj.of}`, "Projects", share(proj.n, proj.of), segments(proj.n, proj.of)) };
+  const on = bars[only] ? only : "all", live = h => activeOn(h, k) && liveOn(h, k) && groupLive(h, k), before = add(m + "-01", -1), kindOf = h => isOkr(h) ? "projects" : cadence(h, m) === "daily" ? "daily" : "weekly";
+  const list = S.habits.filter(h => on === "all" || kindOf(h) === on).filter(h => !isOkr(h) || (live(h) && !complete(h, before))).map(h => ({ h, x: isOkr(h) ? taskCount(h, k) : doneBy(h, k) })).filter(({ h, x }) => x.of || live(h));
+  const rate = ({ x }) => x.n / x.of, dollars = cash && unit === "money", pays = new Map(cash ? S.habits.map(h => [h, monthStats(k, [h])]) : []);
+  /* always highest percent first, so a row stays put when the last column switches */
+  list.sort((a, b) => !a.x.of - !b.x.of || (a.x.of ? rate(b) - rate(a) || b.x.of - a.x.of : 0));
+  const value = ({ h, x }) => dollars ? pays.get(h).pool ? `<b>${money(pays.get(h).got)}</b>` : "<span>Tracked</span>" : x.of ? `<b>${percent(x)}</b>` : "<span></span>";
+  /* sized to the longest name on any list, so the bars start at one place whichever is shown */
+  const nw = Math.ceil(Math.max(...S.habits.filter(h => !h.archived).map(h => nameWidth(h.name)), 90)) + 1, wide = `--nw:${nw}px;--vw:${Math.max(58, fitAmounts([...pays.values()].map(p => p.got)))}px`;
+  return `${Object.entries(bars).filter(b => b[1]).map(([v, bar]) => bar.replace(/^<div/, `<button type="button" data-only="${v}" aria-pressed="${v === on}"`).replace(/<\/div>$/, "</button>")).join("")}
+  ${list.length ? `<p class="hint">Tap a bar or an item to see more.</p>
+  <div class="tb by list${cash ? " duo" : ""}${nw > 140 ? " long" : ""}" style="${wide}"><div class="r cols"><span>${list.length} ${list.length === 1 ? "Item" : "Items"}</span><span>Done</span>${cash ? unitSwitch() : "<span></span>"}</div>${list.map(({ h, x }) => `<div class="r"><button type="button" class="nm" data-h="${h.id}">${esc(h.name)}</button>${barOf(x)}<span class="m">${x.of ? outOf(x) : "None"}</span>${value({ h, x })}</div>`).join("")}</div>` : `<p class="hint">Nothing was active this month.</p>`}`;
+};
+
+/* The flame beside the bell: how long the streak is, and in By Day's shades, how much of today is done. Its outline is one shade past its fill, so the fill still reads. Any check-off today turns it blue, because any check-off keeps the streak. */
+const paintFlame = () => {
+  const b = $("#flame"), n = streak(), on = (S.log[today()] || []).length > 0, share = dayShare(dayStats(today()));
+  b.hidden = !!PAGES[tab] || !!shownItem() || !(S.habits.length || loggedDays().length);
+  b.classList.toggle("lit", on); b.style.setProperty("--fill", on ? lvl(Math.max(share, .01)) : "none"); b.style.setProperty("--line", lvl(Math.max(share, .01) + 1 / 3)); b.querySelector("span").textContent = n.toLocaleString("en-US");
+  b.setAttribute("aria-label", `${n} day streak. ${on ? "Today counts" : "Nothing is checked off today"}. See your streak`);
+};
+const days = n => `${n.toLocaleString("en-US")} ${n === 1 ? "day" : "days"}`;
+/* the seven days up to one, in By Day's shades */
+const lastWeek = to => `<div class="wk7">${Array.from({ length: 7 }, (_, i) => add(to, i - 6)).map(k => { const d = dayStats(k); return `<div${k === to ? ' class="now"' : ""}><i style="background:${lvl(dayShare(d))}" role="img" aria-label="${d.n} of ${d.of} daily habits"></i>${k === today() ? "Today" : fmt(k, { weekday: "short" })}</div>`; }).join("")}</div>`;
+/* One popover for the streak and for every goal. A tap on the flame opens it, and so does reaching a goal. Only the title and the note change. */
+const streakBox = (title, note) => {
+  const n = streak(), best = bestStreak(), s = dayStats(today());
+  onYes = null; dialog.className = "cheer";
+  dialog.innerHTML = `<div class="stk"><h2>${title || `${n.toLocaleString("en-US")} Day Streak`}</h2><p class="tip">${note}</p>${lastWeek(today())}${kv([s.of && ["Daily Habits Today", outOf(s)], ["Best Streak", !best ? "None yet" : n >= best ? "You're on it" : days(best)]])}<div class="btns"><button class="btn" type="button" data-a="trends">See Trends</button><button class="btn p" type="button" data-a="no">Close</button></div></div>`;
+  if (!dialog.open) dialog.showModal();
+};
+const allDone = (s, when = "") => `${s.of === 1 ? "Your daily habit is" : `All ${s.of} daily habits are`} done${when}.`;
+const streakSheet = () => { const s = dayStats(today()); streakBox("", s.of && s.n === s.of ? allDone(s) : (S.log[today()] || []).length ? "Today counts because you checked off an item." : "Today counts once you check off an item."); };
+const celebrate = goals => {
+  if (!cheers()) return false;
+  const month = fmt(day, { month: "long" }), GOALS = {
+    month: ["Full Amount Earned", `You earned all ${money(monthStats(day).pool)} for ${month}.`],
+    projects: ["Projects Complete", "Every active project is finished."],
+    kept: [`${month} Complete`, `Every weekly and monthly habit is done for ${month}.`],
+    count: ["", allDone(dayStats(day), day === today() ? "" : ` for ${fmt(day, { weekday: "long" })}`)]
+  };
+  const seen = cheered(), mark = g => `${g}:${g === "count" ? day : day.slice(0, 7)}`, hit = Object.keys(GOALS).filter(g => goals.includes(g) && !seen.includes(mark(g))); if (!hit.length) return false;
+  pref("cheered", [...seen, ...hit.map(mark)].slice(-100).join(" "));
+  const [title, note] = GOALS[hit[0]]; streakBox(title, `${S.me ? `Nice work, ${esc(S.me)}. ` : ""}${note}`);
+  return true;
+};
+/* the day and month pickers open in the middle too. They are both the same height, so going between them moves nothing. */
+const pickBox = html => { dialog.className = "pickbox"; dialog.innerHTML = html; if (!dialog.open) dialog.showModal(); };
+dialog.addEventListener("click", e => { if (e.target === dialog && dialog.className === "pickbox") close(); });
+dialog.addEventListener("cancel", () => { if (dialog.className === "pickbox") open = null; });
+/* what came due in a week, and how much of it was done. Something due less often counts in the week it is done, or the week its time runs out. */
+const weekDone = s => {
+  const out = { n: 0, of: 0 }, t = today();
+  for (let i = 0; i < 7; i++) { const k = add(s, i); if (k > t) break;
+    habitsOn(k).filter(h => !isOkr(h) && !onlyTracked(h, k.slice(0, 7))).forEach(h => {
+      if (cadence(h, k) === "daily") { if (done(k, h.id)) { out.n++; out.of++; } else if (k < t) out.of++; return; }
+      if (counts(h, k)) { out.n++; out.of++; } else if (k < t && period(h, add(k, 1)) !== period(h, k) && !donePeriod(h, k)) out.of++;
+    }); }
+  return out;
+};
+/* Each chart's corner is one short phrase. It answers the chart's question until something is tapped, then it describes that. */
+/* By Day: how often is anything checked off? Today joins in once it counts. */
+const activeDays = weeks => {
+  const t = today(), from = [firstDay(), add(weekStart(t), -7 * (weeks - 1))].sort()[1], n = loggedDays().filter(k => k >= from).length, of = dayNumber(t) - dayNumber(from) + ((S.log[t] || []).length ? 1 : 0);
+  return of ? `Active ${outOf({ n, of })} ${of === 1 ? "day" : "days"}` : "";
+};
+/* By Week: is it going up or down? The last 4 finished weeks beside the 4 before them, because one week swings too much. */
+const lately = list => {
+  const ended = list.slice(0, -1).filter(x => x.of), now = ended.slice(-4), before = ended.slice(-8, -4), a = percent(sumUp(now)), b = percent(sumUp(before));
+  if (now.length < 4) { const all = sumUp(list); return all.of ? `${percent(all)} done so far` : ""; }
+  return before.length < 4 ? `${a} done in 4 weeks` : a === b ? `Steady at ${a} for 4 weeks` : `${parseInt(a, 10) > parseInt(b, 10) ? "Up" : "Down"} from ${b} to ${a} in 4 weeks`;
+};
+const rateLine = (months, weeks) => {
+  const from = add(weekStart(today()), -7 * (weeks - 1)), list = Array.from({ length: weeks }, (_, i) => weekDone(add(from, i * 7))), said = x => x.of ? `${percent(x)}, ${outOf(x)}` : "Nothing due", all = lately(list), y = x => 100 - x.n / x.of * 100;
+  const path = list.map((x, i) => x.of ? `${i * 18 + 7.5} ${y(x)}` : "").filter(Boolean).map((p, i) => `${i ? "L" : "M"}${p}`).join("");
+  const points = list.map((x, i) => { const k = add(from, i * 7), dates = `${short(k)} to ${short(add(k, 6))}`, label = `${dates}: ${said(x)}`; return `<button type="button" tabindex="-1" data-week="${x.of ? `${percent(x)} done` : "Nothing due"} ${dates}" class="${i === weeks - 1 ? "now" : ""}" style="--y:${x.of ? y(x) : 100}%" title="${label}" aria-label="${label}"></button>`; }).join("");
+  return `<div class="stick"><div class="sh"><h2>By Week</h2><span class="total" data-all="${all}">${all}</span></div></div>
+  <div class="axis" aria-hidden="true"><span>100%</span><span>0%</span></div><div class="ln rate"><div class="lnm">${months}</div><svg viewBox="0 0 ${(weeks + roomFor()) * 18 - 3} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${path}"/></svg><div class="lnw">${points}</div></div>${monthBars(weeks)}`;
+};
+/* Months are spaced evenly, one twelfth of a year apart, and start from where this month does. Real months differ by a day or two, so each pair of bars stays under its own month.
+   MONTH and PAIR are in weeks: from one month to the next, and from a month's start to the end of its bars. */
+const startOf = h => [h.created, ...Object.keys(S.log).filter(k => done(k, h.id))].sort()[0];
+const MONTH = 365.25 / 12 / 7, PAIR = 3.85;
+const shortBy = () => PAIR - (dayNumber(add(weekStart(today()), 7)) - dayNumber(thisMonth() + "-01")) / 7;
+/* weeks left blank on the right while a month is too new to fit its bars. Under about half a week, the months move over instead. */
+const roomFor = () => Math.max(0, Math.ceil(shortBy() - .6));
+/* an upright bar with its figure above it. The gray behind it is everything there was. */
+const upright = (kind, label, full, part) => `<span class="tk ${kind}"><span class="v">${label}</span><i style="height:${full * 120}px"><i style="height:${part * 100}%"></i></i></span>`;
+const monthBars = (weeks, h) => {
+  const from = add(weekStart(today()), -7 * (weeks - 1)), now = thisMonth(), cash = hasMoney(), all = weeks + roomFor(), list = [];
+  const start = (dayNumber(now + "-01") - dayNumber(from)) / 7 - Math.max(0, shortBy() - roomFor());
+  for (let m = now, at = start; m >= (h ? startOf(h) : firstDay()).slice(0, 7) && at > -.3; m = add(m + "-01", -1).slice(0, 7), at -= MONTH) {
+    const k = m === now ? today() : `${m}-${daysIn(m + "-01")}`, x = sumUp((h ? [h] : habitsIn(m)).map(h => doneBy(h, k)));
+    if (x.of) list.unshift({ m, at, x, e: cash ? h ? monthStats(k, [h]) : monthStats(k) : { got: 0, pool: 0 } });
+  }
+  if (!list.length) return "";
+  const most = Math.max(...list.map(r => r.e.pool), 1), name = m => fmt(m + "-01", { month: "short" });
+  const reads = ({ m, x, e }) => `${outOf(x)} done in ${name(m)}${e.pool ? ` for ${money(e.got)}` : ""}`, label = ({ m, x, e }) => `${name(m)}: ${outOf(x)}${e.pool ? `, ${money(e.got)}` : ""}`;
+  return `<div class="stick"><div class="sh"><h2>By Month</h2><span class="reads">${reads(list.at(-1))}</span></div></div>
+  <div class="up months${cash ? " both" : ""}">${list.map((r, i) => `<button type="button" data-bar="${reads(r)}" data-mon="${r.m}" aria-pressed="${i === list.length - 1}" aria-label="${label(r)}" style="left:${r.at / all * 100}%;width:${MONTH / all * 100}%"><span class="two">${upright("", cash ? percent(r.x).slice(0, -1) : percent(r.x), 1, r.x.n / r.x.of)}${cash ? upright("pay", r.e.pool ? Math.round(r.e.got).toLocaleString("en-US") : "", r.e.pool / most, r.e.pool ? r.e.got / r.e.pool : 0) : ""}</span>${cash ? `<span class="two signs"><span>%</span><span>$</span></span>` : ""}<span class="mname">${name(r.m)}</span></button>`).join("")}</div>`;
+};
+/* a tapped bar turns bold and fills the corner. Nothing, or the same bar again, brings back what the chart opened with. */
+const readBar = (b, chart = b.closest(".up")) => {
+  const head = chart.previousElementSibling.querySelector(".reads"), all = [...chart.querySelectorAll("button")];
+  if (!chart.first) chart.first = { on: all.filter(x => x.getAttribute("aria-pressed") === "true"), text: head.textContent };
+  chart.held = b === chart.held ? null : b;
+  all.forEach(x => x.setAttribute("aria-pressed", chart.held ? x === b : chart.first.on.includes(x))); head.textContent = chart.held ? b.dataset.bar : chart.first.text;
+};
+/* a tap anywhere else lets go of whatever a chart is holding */
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-week],[data-bar]");
+  if ($("[data-week].held") && !(b && b.dataset.week)) readWeek(null);
+  document.querySelectorAll(".up").forEach(x => { if (x.held && !x.contains(b)) readBar(null, x); });
+}, true);
+app.addEventListener("click", () => {}); /* iPhones only send taps on plain text and blank space to something that listens for them */
+const trendsView = () => {
+  const list = weekdays(), rate = x => x.of ? x.n / x.of : 1, high = Math.max(...list.map(rate)), top = list.filter(x => rate(x) === high), dayOf = i => fmt(add("1970-01-04", i), { weekday: "long" }), all = list.every(x => x.of), most = all && top.length < 3, best = top.map(x => dayOf(list.indexOf(x)));
+  return `<div class="sh"><h2>By Day</h2><span class="active">${activeDays(allTime ? allWeeks() : YEAR)}</span></div>${heat(null, false, rateLine, allTime)}
+  ${S.habits.some(isDaily) ? `<div class="sh"><h2>By Weekday</h2><span class="reads">${most ? `Best on ${best.map(x => `${x}s`).join(" and ")}` : all ? "No clear best day" : "Fills in after a full week"}</span></div>
+  <div class="up days">${list.map((x, i) => { const day3 = dayOf(i).slice(0, 3), said = `${day3}: ${x.of ? outOf(x) : "None due"}`; return `<button type="button" data-bar="${x.of ? `${outOf(x)} done` : "None due"} on ${dayOf(i)}s" aria-pressed="${most && top.includes(x)}" aria-label="${said}"><span class="two">${upright("", x.of ? percent(x) : "", 1, x.of ? x.n / x.of : 0)}</span><span class="mname">${day3}</span></button>`; }).join("")}</div>` : ""}`;
+};
+
+/* a month marked as paid can be unlocked for 3 days, in case it was a mistake. After that it never changes. */
+const UNDO_PAID = 3;
+const undoUntil = m => { const p = (S.paid || {})[m], last = p && add(p.on, UNDO_PAID); return last && today() <= last ? last : ""; };
+const unpay = m => { const { was } = S.paid[m], rest = { ...S.paid }; if (was) rest[m] = was; else delete rest[m]; S.paid = rest; save(); };
+/* the first check-off can count toward the month before it, so the list starts looking there */
+const payMonths = () => { const now = thisMonth(), paid = S.paid || {}, out = []; for (let m = add(earnDays()[0] || today(), -14).slice(0, 7); m <= now; m = add(m + "-28", 7).slice(0, 7)) if (m === now || earnedIn(m) >= 0.005 || paid[m]) out.unshift(m); return out; };
+const toPay = () => payMonths().filter(m => m !== thisMonth()).reduce((t, m) => t + owed(m), 0);
+/* a question with a title, laid out like the streak's popover */
+const askTitled = (title, note, label, yes) => {
+  onYes = yes; dialog.className = "cheer";
+  dialog.innerHTML = `<div class="stk"><h2>${title}</h2><p class="tip">${note}</p><div class="btns"><button class="btn" type="button" data-a="no">Cancel</button><button class="btn p" type="button" data-a="yes">${label}</button></div></div>`;
+  if (!dialog.open) dialog.showModal();
+};
+/* The newest 12 months show, and older ones open below them. They stay open while months in them are checked off. */
+const PAY_ROWS = 12;
+let olderOpen = false;
+document.addEventListener("toggle", e => { if (e.target.matches(".pays details")) olderOpen = e.target.open; }, true);
+const payoutsView = () => {
+  const now = thisMonth(), months = payMonths(), paid = S.paid || {}, older = months.slice(PAY_ROWS);
+  const state = m => { const left = owed(m), p = paid[m]; return m === now ? stillOpen(m) ? `Up to ${money(stillOpen(m))} more` : "So far" : !p ? payable(m) ? "Ready to pay" : `Ready ${short(add(closesOn(m), 1))}` : left ? `${money(left)} to pay` : undoUntil(m) ? `Locks after ${short(undoUntil(m))}` : `Paid ${short(p.on)}`; };
+  const row = m => `<div class="r"><span>${fmt(m + "-01", { month: "short", year: "numeric" })}</span><span class="m">${state(m)}</span><b>${money(earnedIn(m))}</b>${m === now ? "<span></span>" : `<button type="button" class="mk" data-paid="${m}" aria-pressed="${!owed(m)}" aria-label="Paid: ${fmt(m + "-01", { month: "long", year: "numeric" })}">${bx(!owed(m))}</button>`}</div>`;
+  return `<p class="hint">Check off a month once you've paid yourself.</p>
+  <div class="tb pays"><div class="r cols"><span>${months.length} ${months.length === 1 ? "Month" : "Months"}</span><span></span><span>Earned</span><span>Paid</span></div>${months.slice(0, PAY_ROWS).map(row).join("")}
+    ${older.length ? `<details class="info" ${olderOpen || older.some(owed) ? "open" : ""}><summary>${older.length} Earlier ${older.length === 1 ? "Month" : "Months"}${DOWN}</summary>${older.map(row).join("")}</details>` : ""}
+    <div class="r sum"><span>Total</span><span></span><b>${money(months.reduce((t, m) => t + earnedIn(m), 0))}</b><span></span></div></div>`;
+};
+
+/* ---------- one item, to read and not to change ---------- */
+/* each time it came up, oldest first: done, missed, or still open (null) */
+const turns = (h, since = "") => {
+  const t = today(), from = [[h.created, ...Object.keys(S.log).filter(k => done(k, h.id))].sort()[0], since].sort()[1], out = [], live = d => activeOn(h, d) && liveOn(h, d) && groupLive(h, d);
+  for (let m = from.slice(0, 7); m <= t.slice(0, 7); m = add(m + "-28", 7).slice(0, 7)) {
+    const n = LENGTH[cadence(h, m)];
+    if (cadence(h, m) === "daily") { for (let d = m + "-01"; d.slice(0, 7) === m && d <= t; d = add(d, 1)) if (d >= from && (done(d, h.id) || live(d))) out.push(done(d, h.id) || (d === t ? null : false)); }
+    else periodsIn(h, m).filter(s => s <= t && s >= since).forEach(s => { const e = n ? add(s, n - 1) : `${m}-${daysIn(m + "-01")}`; let hit = false; for (let d = s; d <= e && d <= t; d = add(d, 1)) hit = hit || done(d, h.id); if (hit || live(e > t ? t : e)) out.push(hit || (e >= t ? null : false)); });
+  }
+  return out;
+};
+const runOf = h => { let now = 0, best = 0; turns(h).forEach(x => { if (x) best = Math.max(best, ++now); else if (x === false) now = 0; }); return [now, best]; };
+const UNIT = { daily: "day", weekly: "week", biweekly: "time", monthly: "month" };
+/* One view for an item, whichever tab opened it. The top is what that tab is for: a day in Punch Card, a month's plan in Plan, and a month's progress in the Dashboard, which changes nothing. The history below is the same in all three. */
+const factRows = rows => `<div class="tb facts">${rows.filter(Boolean).map(([a, b]) => `<div class="r"><span>${a}</span><span>${b}</span></div>`).join("")}</div>`;
+/* In Plan: what the item can pay that month, and the button that adds or removes it. */
+const planPart = h => {
+  const m = planMonth, can = planOpen(m), x = can ? draftOf(m) : pastOf(m), i = x.hs.indexOf(h), amount = can && i >= 0 && finance() ? x.amounts[i] || 0 : 0, n = i < 0 ? 0 : isOkr(h) ? payTasks(h, m).length : fullCount(h, m + "-01", x.misses);
+  const act = !can ? "" : i >= 0 ? `<button class="btn" type="button" data-stage="${h.id}">Remove</button>` : plannable(h, m) ? `<button class="btn p" type="button" data-stage="${h.id}">${x.how === "locked" ? "Track" : "Add"}</button>` : "";
+  return { act, amount, part: i >= 0 && finance() ? x.parts[i] : undefined, pace: n ? can && x.how !== "locked" ? [amount, n] : paceOf(h, m, n) : null, note: i < 0 ? `This isn't in the plan for ${monthName(m)}.` : "" };
+};
+/* Notes are optional, so the box is one line until it's used. It sits with the day's buttons, and past notes come last, so a long history never pushes the charts down. */
+const noteBox = h => `<div class="jot"><textarea name="note" data-id="${h.id}" rows="1" maxlength="500" placeholder="${editable() ? `Add a note for ${day === today() ? "today" : short(day)}` : "No note for this day"}" aria-label="Note" ${editable() ? "" : "disabled"}>${esc(report(day, h.id).note || "")}</textarea><span id="saved" role="status"></span></div>`;
+const pastNotes = (h, writing, upTo) => {
+  const past = reportDays(h.id).filter(k => (writing ? k < upTo : k <= upTo) && report(k, h.id).note), old = k => k < add(today(), -330), lines = list => list.map(k => `<div class="r"><span>${fmt(k, { month: "short", day: "numeric", ...(old(k) ? { year: "numeric" } : {}) })}</span><p>${esc(report(k, h.id).note)}</p></div>`).join("");
+  return past.length ? `<div class="tb jots${past.some(old) ? " old" : ""}"><div class="r cols"><h2>Notes</h2></div>${lines(past.slice(0, 3))}${past.length > 3 ? `<details class="info"><summary>${past.length - 3} Earlier ${past.length === 4 ? "Note" : "Notes"}${DOWN}</summary>${lines(past.slice(3))}</details>` : ""}</div>` : "";
+};
+const markRow = h => {
+  const okr = isOkr(h), here = done(day, h.id), at = donePeriod(h, day), word = CADENCE[cadence(h)][1], m = day.slice(0, 7);
+  const note = !editable() ? paidOn(m) ? `${monthName(m)} is paid, so it can't change.` : `This day is locked. <button class="lk" type="button" data-a="unlock">Edit this day</button>` : !okr && at && !here ? `This was already done this ${word}, on ${short(at)}.` : !okr && home(h, day) !== m ? `${countsToward(h)}, which has most of this ${word}.` : "";
+  return [`<button class="btn${here ? " p" : ""}" type="button" data-check="${h.id}" aria-pressed="${here}" ${editable() ? "" : "disabled"}>${okr ? here ? "Worked on It" : "Mark Worked On" : here ? "Done" : "Mark Done"}</button>`, note];
+};
+const itemView = (h, from = "progress") => {
+  const now = thisMonth(), okr = isOkr(h), id = h.id, first = startOf(h).slice(0, 7), dashed = from === "progress", planning = from === "month"; if (dashed && dashMonth < first) dashMonth = first;
+  const m = dashed ? dashMonth : planning ? planMonth : day.slice(0, 7), ahead = m > now, k = from === "today" ? day : m >= now ? today() : `${m}-${daysIn(m + "-01")}`, st = status(h, k), live = st !== "off" || done(day, id);
+  const x = okr ? taskCount(h, k) : ahead ? { n: 0, of: timesIn(h, m) } : doneBy(h, k), p = ahead ? { got: 0, pool: 0 } : monthStats(k, [h]), plan = planOf(m), own = planning ? planPart(h) : { part: finance() && plan ? plan.items[id] : undefined, pace: okr ? payTasks(h, m).length ? paceOf(h, m, payTasks(h, m).length) : null : paceOf(h, m, fullCount(h, k)) };
+  const pool = own.amount || (planning && planOpen(m) ? 0 : p.pool), cash = finance() && pool, out = planning && own.note, unit = n => `${n} ${UNIT[cadence(h)]}${n === 1 ? "" : "s"}`, [run, best] = okr ? [] : runOf(h);
+  const past = okr ? [] : turns(h, add(weekStart(today()), -7 * (YEAR - 1))).filter(t => t !== null), worked = Object.keys(S.log).filter(d => done(d, id)).length, list = okr ? tasksOn(h, k) : [];
+  const g = S.groups.find(y => y.id === h.groupId), next = S.habits.find(y => y.follows === id), prev = S.habits.find(y => y.id === h.follows), link = y => `<button class="lk" type="button" data-h="${y.id}">${esc(y.name)}</button>`, [check, locked] = from === "today" && live ? markRow(h) : [], note = own.note || locked;
+  const head = dashed ? arrows("data-dm", ["Month before", m > first], ["Month after", m < now], monthButton(m), nowButton(m)) : `<div class="day"><b class="d solo">${planning ? fmt(m + "-01", { month: "long", year: "numeric" }) : day === today() ? "Today" : fmt(day, { weekday: "long", month: "long", day: "numeric" })}</b></div>`;
+  const table = (title, rows) => `<div class="tb"><div class="r cols"><h2>${title}</h2></div>${rows.filter(Boolean).map(([a, b]) => `<div class="r"><span>${a}</span><span>${b}</span></div>`).join("")}</div>`;
+  const setup = [okr ? ["Due", h.due ? dueText(h) : "None"] : ["How Often", h.spans && !h.cadence && st === "off" ? "Not set" : CADENCE[cadence(h)][0]], own.part !== undefined && ["Weight", weightText(own.part)], own.part && cash && own.pace && [okr ? "Each Task" : "Each Time", rate(...own.pace)], g && ["Group", esc(g.name)], h.area && ["Area", esc(h.area)], ["Started", fmt(h.created, { month: "short", day: "numeric", year: "numeric" })]];
+  const results = [["Status", STATUS[st]], !okr && ["Streak", unit(run)], !okr && ["Best Streak", unit(best)], okr && ["Worked On", days(worked)], finance() && ["Total Earned", money(earned(id))]];
+  return `${head}${h.about ? `<p class="tip lead">${esc(h.about)}</p>` : ""}
+  ${x.of && !out ? meter("item", x.n, `of ${x.of}`, okr ? "Tasks" : m === now ? "Done So Far" : "Done", x.n / x.of, segments(x.n, x.of)) : ""}${cash && !out ? meter("itempay", money(p.got), `of ${money(pool)}`, "Earned", p.got / pool) : ""}
+  ${dashed ? "" : `<div class="btns"><button class="btn" type="button" data-edit="${id}">Edit</button>${own.act || check || ""}</div>${note ? `<p class="tip under">${note}</p>` : ""}${from === "today" && live ? noteBox(h) : ""}`}
+  ${dashed ? list.length ? `<div class="sh"><h2>Tasks</h2></div>${factRows(list.map(t => [esc(t.name), taskDone(t, k) ? `Done ${short(t.done)}` : "Open"]))}` : "" : okr && (live || planning) ? taskBlock(h) : ""}
+  ${from === "today" ? planNote(h) : ""}
+  ${from === "today" && okr && st === "full" && next && !activeOn(next, today()) ? `<div class="sec"><p class="tip">Next: ${esc(next.name)}</p><button class="btn p" type="button" data-a="addplan" data-id="${next.id}">Add to Plan</button></div>` : ""}
+  ${worked ? `<div class="sh"><h2>By Day</h2><span>${okr ? `Worked on ${days(worked)}` : past.length ? `Done ${past.filter(Boolean).length} of ${unit(past.length)}` : ""}</span></div>${okr ? heat(id) : heat(id, false, (_, weeks) => monthBars(weeks, h))}` : ""}
+  <div class="sides">${table("Setup", setup)}${table("Results", results)}</div>${prev || next ? factRows([prev && ["Follows", link(prev)], next && ["Followed By", link(next)]]) : ""}${pastNotes(h, from === "today" && live, planning ? today() : k)}`;
+};
+/* a group lists what is in it */
+const groupView = g => {
+  const subs = subsOf(g).filter(x => !x.archived), hs = shownOn(day).filter(h => h.groupId === g.id).sort((a, b) => activeOn(b, day) - activeOn(a, day)), n = subs.length + hs.length, row = (attr, name, text, st) => `<div class="r"><button type="button" class="nm" ${attr}>${esc(name)}</button><span class="stat">${dot(st)}${text}</span></div>`;
+  return `${g.about ? `<p class="tip lead">${esc(g.about)}</p>` : ""}<div class="tb group"><div class="r cols"><span>${n} ${n === 1 ? "Item" : "Items"}</span><span>Status</span></div>${subs.map(x => { const all = inGroup(x, shownOn(day)); return row(`data-g="${x.id}"`, x.name, `${all.filter(h => activeOn(h, day)).length} of ${all.length} active`, groupStatus(all)); }).join("")}${hs.map(h => row(`data-h="${h.id}"`, h.name, STATUS[status(h, day)], status(h, day))).join("")}</div>
+  ${g.areas ? `<div class="sh"><h2>Areas</h2></div>${factRows(g.areas.map(a => [esc(a.name), esc(a.about || "")]))}` : ""}`;
+};
+/* Views that open over a tab: an item, notifications, and How Money Is Split. The X goes back to the same place in the tab they came from. */
+let cameFrom = { tab: "settings", y: 0, item: null };
+const onItem = () => sel.type === "group" ? S.groups.find(g => g.id === sel.id) : S.habits.find(h => h.id === sel.id);
+const itemTab = () => { const x = onItem(); return !x ? "" : sel.type === "group" ? groupView(x) : itemView(x, cameFrom.tab === "month" ? "month" : "today"); };
+const noticesTab = () => { const list = notices(); return list.length ? list.map(x => `<div class="note" id="note-${x.id}"><h3>${x.title}</h3><p class="tip">${x.text}</p><div class="btns"><button class="btn" type="button" ${x.no || `data-later="${x.id}">Not Now`}</button><button class="btn p" type="button" ${x.yes}</button></div></div>`).join("") : `<div class="none"><b>All Caught Up</b><p>Notifications show here when something needs you.</p></div>`; };
+/* How a month's total becomes what each check-off pays, in the order it happens, worked out from the month on screen in Plan. Each section is a table with its title in the header, like the Dashboard's. */
+const splitPage = () => {
+  const m = planMonth || thisMonth(), x = planOpen(m) ? draftOf(m) : pastOf(m), total = x.amount || 100, parts = x.parts.reduce((a, b) => a + b, 0), one = total / (parts || 1), exact = Math.abs(cents(one) - one) < 1e-9, name = monthName(m);
+  const i = x.hs.findIndex((h, j) => isDaily(h) && x.parts[j]), h = x.hs[i], part = (kind, head, rows, text) => `<div class="tb ${kind}"><div class="r cols"><h2>${head[0]}</h2>${head.slice(1).map(c => `<span>${c}</span>`).join("")}</div>${rows.map(r => `<div class="r">${r.map(c => `<span>${c}</span>`).join("")}</div>`).join("")}</div><p>${text}</p>`;
+  const pays = (label, by) => [label, ...WEIGHTS.map(w => money(one * w * by))], all = h ? timesIn(h, m) : 0, need = h ? fullCount(h, m + "-01", x.misses) : 1, amount = h ? one * x.parts[i] : 0;
+  return `${part("two", ["Total", name], [["Most You Can Earn", money(total)]], x.amount ? "You choose the total, and it's split among the items in your plan." : "This total is only an example, because none is set yet.")}
+  ${parts ? part("four", ["Weights", ...WEIGHTS.map(w => `${w}×`)], [pays("Pays Up To", 1), pays("With Boost", BOOST)], `The weights in ${name} add up to ${+parts.toFixed(1)}, so 1× pays ${money(total)} ÷ ${+parts.toFixed(1)}, ${exact ? "or" : "about"} ${money(one)}. Up to two items can have a boost. An item at 0× is tracked but not paid.`) : ""}
+  ${part("three", ["Committing", "What Counts", "Change Until"], [["By the 3rd", "Whole month", "End of the 3rd"], ["After the 3rd", "Days left", "Midnight"]], "You can commit from 3 days before the month starts. After the 3rd, a week that's still open counts too.")}
+  ${h ? part("two", ["Check-Offs", esc(h.name)], [["Pays Up To", money(amount)], ["Days Due", all], ["Misses Allowed", all - need], ["Each Day", rate(amount, need)]], `${money(amount)} is split over ${need} days.${about(amount, need) ? " The ~ means it's rounded to the cent, so a day can pay a cent more or less." : ""} Projects pay by task. What you miss isn't moved to other items.`) : ""}
+  ${part("two", ["Later Changes", "What Happens"], [["Remove an Item", "Keeps what it earned"], ["Add an Item", "Tracked until next month"], ["Use Your Fix", "Recalculates the month"]], "What a removed item could still earn is split among the others. You get one fix a month.")}`;
+};
+const monthButton = m => `<button type="button" class="d" data-a="months" aria-label="${fmt(m + "-01", { month: "long", year: "numeric" })}. Choose a month"><b>${fmt(m + "-01", { month: "long", year: "numeric" })}</b>${DOWN}</button>`;
+const nowButton = m => `<button type="button" class="back" data-dm="0" aria-label="Back to this month" ${m === thisMonth() ? "disabled" : ""}>${TO_NOW}</button>`;
+const shownItem = () => tab === "progress" && dashItem && S.habits.find(h => h.id === dashItem);
 const progressTab = () => {
   if (!S.habits.length) return `<div class="none"><b>No Progress Yet</b><p>Your progress shows here once you add a habit.</p></div>`;
-  const m = monthStats(day), kept = keptStats(day), proj = projectStats(day), ever = h => !h.spans || h.spans.length, repeats = S.habits.some(h => !isOkr(h) && !isDaily(h) && ever(h)), projects = S.habits.some(h => isOkr(h) && ever(h));
-  const share = (a, b) => b ? a / b : 0, to = (label, action) => `<button class="lk" type="button" data-a="${action}">${label}</button>`, left = daysIn(day) - +day.slice(8);
-  return `<div class="sh"><h2>${monthName(day.slice(0, 7))}</h2><span>${day !== today() ? `As of ${short(day)}` : left ? `${left} ${left === 1 ? "day" : "days"} left` : "Last day"}</span></div>
-    ${hasMoney() ? meter("month", money(m.got), `of ${money(m.pool)}`, "Earned", share(m.got, m.pool), "", share(m.pace, m.pool)) : ""}
-    ${repeats ? meter("kept", kept.n, `of ${kept.of}`, to("Weekly", "month"), share(kept.n, kept.of), segments(kept.n, kept.of)) : ""}
-    ${projects ? meter("projects", proj.n, `of ${proj.of}`, to("Projects", "projects"), share(proj.n, proj.of), segments(proj.n, proj.of)) : ""}
-  <div class="sh"><h2>Activity</h2><span>${streak()} day streak</span></div>${heat(null, true, weekLine)}
-  ${finance() ? row("Payouts", "payouts") : ""}${S.habits.some(isDaily) ? row("Days You Miss Most", "weekday") : ""}${row("All Time", "alltime")}`;
+  const now = thisMonth(), first = firstDay().slice(0, 7); if (!dashMonth || dashMonth > now || dashMonth < first) dashMonth = now; if (dash === "payouts" && !finance()) dash = "month"; if (shownItem()) return itemView(shownItem());
+  const m = dashMonth, k = m === now ? today() : `${m}-${daysIn(m + "-01")}`, title = t => `<div class="day"><b class="d solo">${t}</b></div>`, due = dash === "payouts" ? toPay() : 0, long = firstDay() < add(weekStart(today()), -7 * (YEAR - 1));
+  const head = dash === "trends" ? title(long ? "Trends" : "Past Year") : dash === "payouts" ? title(due ? `${money(due)} to Pay` : "All Paid")
+    : arrows("data-dm", ["Month before", m > first], ["Month after", m < now], monthButton(m), nowButton(m));
+  return `${head}${pick("dash", "Show", Object.entries(DASH).filter(([v]) => v !== "payouts" || finance()), dash)}
+  ${dash === "month" ? monthView(m, k) : dash === "trends" ? (long ? pick("span", "Time", [["year", "Past Year"], ["all", "All Time"]], allTime ? "all" : "year") : "") + trendsView() : payoutsView()}`;
 };
+const closeItem = () => { dashItem = null; render(); window.scrollTo(0, dashAt); };
+const openDash = v => { dash = v; dashMonth = null; goTab("progress"); };
+/* names are measured to size their column, so measure again once the typeface has loaded */
+document.fonts.load('17px "Archivo Narrow"').then(() => { if (tab === "progress") render(); });
 /* a setting that is on or off */
 const flip = (name, label, on, note = "") => `<button type="button" class="r two${note ? " W" : ""}" role="checkbox" aria-checked="${on}" data-flip="${name}"><span class="nm">${label}${note ? `<small>${note}</small>` : ""}</span>${bx(on)}</button>`;
 /* the day each export or import was last used, kept on this device */
@@ -863,42 +1102,43 @@ const guidePage = () => {
   ${part("Marks", "Small marks show the days or weeks before. Filled is done, and empty is a miss. The color turns orange after one miss and red after two in a row.")}
   ${part("Fix an Earlier Day", "Go back to the day and tap the pencil. Tap the check when you're finished.")}
   ${part("Plan a Month", "In Plan, All Items is where you find, add, and edit everything. Tap a circle to put an item in the month, then commit. Nothing changes until you do. Ideas are for what you want to start later.")}
+  ${part("Your Streak", "The flame shows how many days in a row you've checked off at least one item. Any item counts. Tap the flame to see your week.")}
+  ${part("See How It's Going", "In Dashboard, Progress shows one month, and Trends shows your past year. Tap a bar to see only those items, or tap an item to see its history.")}
   ${finance() ? `${part("Weights and Boosts", "Set a total for the month, then give each item a weight of 1×, 2×, or 4×. More weight pays more. Daily items start at 1×, weekly at 2×, and everything else at 4×. Up to two items a month can have a boost, which adds half again. A weight of 0× tracks an item without paying, and a day is complete without it.")}${row("How Money Is Split", "how")}
-  ${part("Pay Yourself", "Once a month's last week is over, mark the month as paid in Payouts. That locks it for good.")}` : ""}</div>`;
+  ${part("Pay Yourself", "Once a month's last week is over, pay yourself, then check off the month in Payouts, in Dashboard. You can undo that for 3 days. After that, the month is locked.")}` : ""}</div>`;
 };
 const aboutPage = () => `<div class="how"><p>Habit Investor, version ${VERSION}</p>
   <h3>Your Data</h3><p>Everything you enter stays in this browser, on this device. Nothing is sent anywhere. Clearing the browser's data erases it, so keep a backup.</p>
   <h3>What's New</h3>${NEWS.filter(x => !x.if || x.if()).map(x => `<p><b>${x.title.replace("New: ", "")}.</b> ${x.text}</p>`).join("")}
   <h3>Credits</h3><p>The font is Archivo Narrow, under the <a href="archivo-narrow-license.txt" target="_blank" rel="noopener">SIL Open Font License</a>. The tab icons are from <a href="https://github.com/tabler/tabler-icons" target="_blank" rel="noopener">Tabler Icons</a>, under the MIT License.</p></div>`;
 
-const TABS = { today: punchTab, month: planningTab, progress: progressTab, settings: settingsTab, guide: guidePage, about: aboutPage, itemform: () => itemPage(), groupform: () => groupPage() };
-const PAGES = { guide: "How It Works", about: "About",
+const TABS = { today: punchTab, month: planningTab, progress: progressTab, settings: settingsTab, guide: guidePage, about: aboutPage, split: () => splitPage(), notices: () => noticesTab(), item: () => itemTab(), itemform: () => itemPage(), groupform: () => groupPage() };
+const PAGES = { guide: "How It Works", about: "About", split: "How Money Is Split", notices: "Notifications", get item() { return (onItem() || {}).name || "Item"; },
   get itemform() { return onPage.id ? isOkr(onIt()) ? "Edit Project" : "Edit Habit" : isOkr(onIt()) ? "New Project" : "New Habit"; },
   get groupform() { return `${onPage.id ? "Edit" : "New"} ${onPage.id && parentOf(onIt()) ? "Subgroup" : "Group"}`; } };
 /* the first button at the top right belongs to the screen: ? in Plan, and the pencil or lock on a past day */
 const paintTool = () => {
-  const b = $("#tool"), m = day.slice(0, 7), [a, label, svg] = PAGES[tab] ? ["back", "Close", X] : tab === "month" && finance() ? ["how", "How money is split", HOW] : tab !== "today" || day === today() ? [] : paidOn(m) ? ["paidday", `${monthName(m)} is paid and locked`, LOCK] : editable() ? ["lock", "Done editing", CHECK] : ["unlock", "Edit this day", PENCIL];
+  const b = $("#tool"), m = day.slice(0, 7), [a, label, svg] = PAGES[tab] ? ["back", "Close", X] : shownItem() ? ["itemback", "Close", X] : tab === "month" && finance() ? ["how", "How money is split", HOW] : tab !== "today" || day === today() ? [] : paidOn(m) ? ["paidday", `${monthName(m)} is paid and locked`, LOCK] : editable() ? ["lock", "Done editing", CHECK] : ["unlock", "Edit this day", PENCIL];
   $(".tools").toggleAttribute("inert", tab === "month" && reordering);
   b.hidden = !a; if (a) { b.dataset.a = a; b.setAttribute("aria-label", label); b.title = label; b.innerHTML = svg; b.classList.toggle("on", a === "lock"); }
 };
 const render = () => {
-  paintBell(); paintTool();
-  document.querySelectorAll("[data-tab]").forEach(b => { if (b.dataset.tab === (onForm() ? onPage.from : PAGES[tab] ? "settings" : tab)) { b.setAttribute("aria-current", "page"); $("h1").textContent = PAGES[tab] || b.textContent.trim(); } else b.removeAttribute("aria-current"); });
+  paintBell(); paintFlame(); paintTool();
+  document.querySelectorAll("[data-tab]").forEach(b => { if (b.dataset.tab === (onForm() ? onPage.from : PAGES[tab] ? cameFrom.tab : tab)) { b.setAttribute("aria-current", "page"); $("h1").textContent = PAGES[tab] || (shownItem() || {}).name || b.textContent.trim(); } else b.removeAttribute("aria-current"); });
   /* the page is drawn anew, so put the charts and the focus back where they were */
   const grid = $(".col .hms"), at = grid ? grid.scrollLeft : 0, was = document.activeElement, same = was && app.contains(was) && was.matches("button") ? [...was.attributes].filter(x => x.name.startsWith("data-")).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join("") : "";
-  app.innerHTML = `<div class="col ${tab}">${TABS[tab]()}</div>`; if (tab === "month" && reordering) document.querySelectorAll(".col>.day,.col>.pick,.col>.sift").forEach(x => { x.inert = true; }); paintFoot(); growAbout();
+  app.innerHTML = `<div class="col ${tab === "item" ? "item progress" : tab}">${TABS[tab]()}</div>`; if (tab === "month" && reordering) document.querySelectorAll(".col>.day,.col>.pick,.col>.sift").forEach(x => { x.inert = true; }); paintFoot(); growAbout();
   if (at && $(".col .hms")) $(".col .hms").scrollLeft = at;
   const back = same && app.querySelector(`button${same}`); if (back) back.focus({ preventScroll: true });
 };
-let settingsAt = 0;
 /* ---------- adding and editing: one page for both, laid out like Settings ---------- */
-/* onPage is { kind, id, from, y, sheet, item }: what is open, where it was opened from, and, for something new, what has been entered so far.
+/* onPage is { kind, id, from, y, over, item }: what is open, where it was opened from, and, for something new, what has been entered so far.
    An edit is saved as it is made. Something new waits for Add. */
 let onPage = null;
 const onForm = () => tab === "itemform" || tab === "groupform";
 const onIt = () => onPage.id ? (onPage.kind === "habit" ? S.habits : S.groups).find(x => x.id === onPage.id) : onPage.item;
 const openItem = (kind, id, okr) => {
-  onPage = { kind, id, from: PAGES[tab] ? "month" : tab, y: window.scrollY, sheet: !sheet.hidden && open && open.type === "node" ? sel : null, newGroup: kind === "habit" && !id && !topGroups().length ? "group" : "", groupName: "",
+  onPage = { kind, id, from: tab === "item" ? cameFrom.tab : PAGES[tab] ? "month" : tab, y: window.scrollY, over: tab === "item" ? sel : null, back: cameFrom, newGroup: kind === "habit" && !id && !topGroups().length ? "group" : "", groupName: "",
     /* nothing required is filled in ahead, so nothing is chosen by accident */
     item: id ? null : { name: "", groupId: "", tasks: [], to: "", ...(okr ? { kind: "okr" } : {}) } };
   goTab(kind === "group" ? "groupform" : "itemform"); if (!id) typeIn("name");
@@ -959,7 +1199,7 @@ const erase1 = () => {
     Object.values(S.plans || {}).forEach(p => [p.items, p.gone, p.tasks, ...(p.steps || []).map(x => x.items)].forEach(o => { if (o) delete o[id]; }));
     Object.values(S.drafts || {}).forEach(d => { ["add", "out"].forEach(k => { if (d[k]) d[k] = d[k].filter(x => x !== id); }); if (d.parts) delete d.parts[id]; });
   }
-  sel = {}; onPage.sheet = null; save(); closePage(); toast("Deleted.");
+  sel = {}; onPage.over = null; save(); closePage(); toast("Deleted.");
 };
 const addIt = () => {
   const { kind, item: x, from } = onPage, name = clean(x.name), other = taken(kind, name), okr = isOkr(x);
@@ -1040,30 +1280,15 @@ document.addEventListener("input", e => {
 /* only one field is open at a time */
 document.addEventListener("focusin", e => { if (!typing || e.target.name !== "newtask") return; const was = typing; typing = ""; doneTyping(was); render(); $("[name=newtask]").focus(); });
 document.addEventListener("submit", e => { if (e.target.id !== "newtask") return; e.preventDefault(); addTask1(); render(); $("[name=newtask]").focus(); });
-const openPage = t => { settingsAt = window.scrollY; goTab(t); };
-const closePage = () => { if (onForm()) { const p = onPage; menu = typing = ""; goTab(p.from); window.scrollTo(0, p.y); if (p.sheet) select(p.sheet.type, p.sheet.id); return; } goTab("settings"); window.scrollTo(0, settingsAt); };
-const goTab = t => { tab = t; close(); reordering = false; render(); window.scrollTo(0, 0); };
+const openPage = t => { if (!PAGES[tab]) cameFrom = { tab, y: window.scrollY, item: dashItem }; goTab(t); };
+const closePage = () => { if (onForm()) { const p = onPage; menu = typing = ""; goTab(p.from); window.scrollTo(0, p.y); if (p.over) { cameFrom = p.back; sel = p.over; goTab("item"); window.scrollTo(0, p.y); } return; } const { tab: t, y, item } = cameFrom; goTab(t); if (item) { dashItem = item; render(); } window.scrollTo(0, y); };
+const goTab = t => { dashItem = null; tab = t; close(); reordering = false; render(); window.scrollTo(0, 0); };
 
-/* ---------- panels, in a sheet ---------- */
-const close = () => { sheet.hidden = scrim.hidden = true; open = null; draft = null; };
-const show = (html, keep) => { const y = keep ? sheet.scrollTop : 0; if (sheet.hidden) { sheet.classList.remove("in"); void sheet.offsetWidth; sheet.classList.add("in"); } sheet.innerHTML = `${html}`; sheet.hidden = scrim.hidden = false; sheet.scrollTop = y; };
-/* a phone keyboard covers the page without resizing it, so fit the sheet to the part still visible */
-const port = window.visualViewport;
-const fit = () => {
-  if (port.scale > 1.01) return; /* zoomed in, not a keyboard */
-  sheet.style.setProperty("--vt", `${port.offsetTop}px`); sheet.style.setProperty("--vh", `${port.height}px`);
-  const f = document.activeElement; if (sheet.contains(f) && f.matches("input,select,textarea")) f.scrollIntoView({ block: "nearest" });
-};
-if (port) ["resize", "scroll"].forEach(x => port.addEventListener(x, fit));
-const X_BTN = `<button class="ib" type="button" data-a="close" aria-label="Close">✕</button>`;
+/* ---------- pieces of an item's page ---------- */
+const close = () => { open = null; draft = null; if (dialog.open && dialog.className === "pickbox") dialog.close(); };
 const kv = rows => { const r = rows.filter(Boolean); return r.length ? `<dl class="kv">${r.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>` : ""; };
 const dot = st => `<i class="pd bg-${st}"></i>`;
 const short = k => fmt(k, { month: "short", day: "numeric" });
-const kids = list => `<ul class="ml">${list.map(([attr, name, sub, st]) => `<li><button class="kid" type="button" ${attr}>${dot(st)}<span>${esc(name)}</span><span class="sub">${sub}</span></button></li>`).join("")}</ul>`;
-const groupPanel = g => `<div class="shd"><h2>${esc(g.name)}</h2>${X_BTN}</div>${g.about ? `<p class="tip">${esc(g.about)}</p>` : ""}
-  ${subsOf(g).some(x => !x.archived) ? kids(subsOf(g).filter(x => !x.archived).map(x => { const hs = inGroup(x, shownOn(day)); return [`data-g="${x.id}"`, x.name, `${hs.filter(h => activeOn(h, day)).length} of ${hs.length}`, groupStatus(hs)]; })) : ""}
-  ${kids(shownOn(day).filter(h => h.groupId === g.id).sort((a, b) => activeOn(b, day) - activeOn(a, day)).map(h => [`data-h="${h.id}"`, h.name, STATUS[status(h, day)], status(h, day)]))}
-  ${g.areas ? `<div class="sec"><dl class="defs">${g.areas.map(a => `<dt>${esc(a.name)}</dt><dd>${esc(a.about || "")}</dd>`).join("")}</dl></div>` : ""}`;
 const countsToward = h => `Counts toward ${fmt(home(h, day) + "-01", { month: "long" })}`;
 let taskDraft = null;
 const taskBlock = h => {
@@ -1073,122 +1298,34 @@ const taskBlock = h => {
   ${ed ? `<form id="addtask" data-id="${h.id}"><input name="task" maxlength="120" autocomplete="off" placeholder="New task" aria-label="New task" value="${esc(taskDraft && taskDraft.id === h.id ? taskDraft.text : "")}"><button class="btn" type="submit">Add</button></form>` : ""}
   <button class="btn chk${full ? " p" : ""}" type="button" data-finish="${h.id}" aria-pressed="${full}" ${ed ? "" : "disabled"}>${full ? "Project Complete" : "Mark Project Complete"}</button></div>`;
 };
-const checkBlock = (h, okr) => {
-  const at = donePeriod(h, day), here = done(day, h.id), lock = editable() ? "" : "disabled";
-  return `<div class="sec">${okr ? `<button class="btn chk${here ? " p" : ""}" type="button" data-check="${h.id}" aria-pressed="${here}" ${lock}>${here ? "Worked on It" : "Mark Worked On"}</button>`
-    : `<button class="btn chk${here ? " p" : ""}" type="button" data-check="${h.id}" aria-pressed="${here}" ${lock}>${here ? "Done" : "Mark Done"}</button>${at && !here ? `<p class="tip">Already done this ${CADENCE[cadence(h)][1]}, on ${short(at)}.</p>` : ""}${home(h, day) !== day.slice(0, 7) ? `<p class="tip">${countsToward(h)}, which has most of this ${CADENCE[cadence(h)][1]}.</p>` : ""}`}
-  ${editable() ? "" : `<p class="tip">${paidOn(day.slice(0, 7)) ? `${monthName(day.slice(0, 7))} is paid, so it can't change.` : `This day is locked. <button class="lk" type="button" data-a="unlock">Edit this day</button>`}</p>`}</div>`;
-};
-/* a note saves as it is typed; earlier ones are listed below it */
-const notesBlock = (h, write) => {
-  const past = reportDays(h.id).filter(k => k < day && report(k, h.id).note), item = k => `<li><span class="sub">${dayName(k)}</span><p>${esc(report(k, h.id).note)}</p></li>`;
-  if (!write && !past.length) return "";
-  return `<div class="sec notes"><div class="sh"><h3>Notes</h3><span id="saved" role="status"></span></div>
-  ${write ? `<label class="f">${day === today() ? "Today" : dayName(day)}<textarea name="note" data-id="${h.id}" rows="2" maxlength="500" ${editable() ? "" : "disabled"}>${esc(report(day, h.id).note || "")}</textarea></label>` : ""}
-  ${past.length ? `<ul class="log">${past.slice(0, 3).map(item).join("")}</ul>${past.length > 3 ? `<details class="info"><summary>${past.length - 3} Earlier ${past.length === 4 ? "Note" : "Notes"}</summary><ul class="log">${past.slice(3).map(item).join("")}</ul></details>` : ""}` : ""}</div>`;
-};
 /* active this month, but not in the plan it was committed to */
 const planNote = h => { const m = thisMonth(); return day.slice(0, 7) === m && committed(m) && !(h.id in planOf(m).items) && candidates(m).includes(h) ? `<div class="sec"><p class="tip">Not in the ${monthName(m)} plan.</p><button class="btn chk" type="button" data-a="addplan" data-id="${h.id}">${phase(m) === "locked" ? "Track This Month" : "Add to Plan"}</button></div>` : ""; };
-/* what an item can pay in the month on the Plan screen, and whether it is in */
-const planBlock = h => {
-  const m = planMonth, can = planOpen(m), x = can ? draftOf(m) : pastOf(m), i = x.hs.indexOf(h), name = monthName(m), rows = [];
-  if (i >= 0 && finance() && x.parts[i] === 0) rows.push(["Weight", "0×"], ["Pays", "Nothing, only tracked"]);
-  if (i >= 0 && finance() && x.amounts[i]) {
-    const parts = x.parts[i], amount = x.amounts[i], n = isOkr(h) ? payTasks(h, m).length : fullCount(h, m + "-01", x.misses), times = Math.max(1, Math.ceil(n - 1e-9));
-    if (parts) rows.push(["Weight", weightText(parts)]);
-    rows.push([can ? "Pays Up To" : "Earned", money(amount)]); const [each, times2] = x.how === "locked" ? paceOf(h, m, n) : [amount, n];
-    if (can) rows.push(isOkr(h) ? n ? ["Each Task", `${rate(each, times2)}, ${n} ${n === 1 ? "task" : "tasks"}`] : ["When Finished", money(amount)] : ["Each Time", `${rate(each, times2)}, up to ${times === 1 ? "once" : `${times} times`}`]);
-  }
-  const act = !can ? "" : i >= 0 ? `<button class="btn chk" type="button" data-stage="${h.id}">Remove from ${name}</button>` : plannable(h, m) ? `<button class="btn p chk" type="button" data-stage="${h.id}">${x.how === "locked" ? `Track in ${name}` : `Add to ${name}`}</button>` : "";
-  return rows.length || act ? `<div class="sec"><div class="sh"><h3>${name}</h3><span>${i < 0 ? "Not in the plan" : ""}</span></div>${kv(rows)}${act}</div>` : "";
-};
-/* progress this month: toward the amount, or as a plain count when finance mode is off */
-const monthBlock = h => {
-  const b = bonusOn(h, day), pay = finance(); if (pay ? !b : !activeOn(h, day)) return "";
-  const n = monthCount(h, day), full = fullCount(h, day), goal = Math.ceil(full - 1e-9), got = bonusTo(h, day, n), top = upTo(h, day.slice(0, 7)), share = pay ? got / top : Math.min(1, n / goal);
-  return `<div class="sec"><div class="sh"><h3>${fmt(day, { month: "long" })}</h3><span>${pay ? `${money(got)} of ${money(top)}` : `${n} of ${goal}`}</span></div><div class="bar"><i style="width:${share * 100}%"></i></div>
-  ${pay ? kv([["Done", `${n} of ${goal}`], ["Rate", `${rate(...paceOf(h, day.slice(0, 7), full))} per ${CADENCE[cadence(h)][1]}`]]) : ""}${pay && got >= top ? `<p class="tip">Full amount reached.</p>` : ""}</div>`;
-};
-const projectMonth = h => {
-  const all = finance() ? payFor(h) : null; if (all === null) return "";
-  const got = projectTo(h, day), n = payTasks(h, day.slice(0, 7)).length;
-  return `<div class="sec"><div class="sh"><h3>${fmt(day, { month: "long" })}</h3><span>${money(got)} of ${money(all)}</span></div><div class="bar"><i style="width:${got / all * 100}%"></i></div>${kv([["Rate", n ? `${rate(...paceOf(h, day.slice(0, 7), n))} per task` : "Paid when complete"]])}</div>`;
-};
-const habitPanel = h => {
-  const g = S.groups.find(x => x.id === h.groupId), st = status(h, day), okr = isOkr(h), id = h.id, days = Object.keys(S.log).filter(k => k <= day && done(k, id)).length; /* the panel shows the item as of the day on screen */
-  const planning = tab === "month", plan = planOf(day.slice(0, 7)), part = !planning && finance() && plan && (bonusOn(h, day) || plan.items[id] === 0) ? plan.items[id] : undefined, next = S.habits.find(x => x.follows === id), prev = S.habits.find(x => x.id === h.follows), on = openSpan(h) || (h.spans || []).find(p => p.from <= today() && p.to > today());
-  const lead = `<div class="shd"><h2>${esc(h.name)}</h2>${X_BTN}</div><p class="st">${dot(st)}${STATUS[st]}<span class="sub">${esc([h.code, g && g.name, h.area].filter(Boolean).join(" · "))}</span></p>${h.about ? `<p class="tip">${esc(h.about)}</p>` : ""}`;
-  return `${lead}
-  ${planning ? planBlock(h) : ""}
-  ${okr && (st !== "off" || planning) ? taskBlock(h) : ""}
-  ${!planning && (st !== "off" || done(day, id)) ? checkBlock(h, okr) : ""}
-  ${planning ? "" : planNote(h) + notesBlock(h, st !== "off" || done(day, id))}
-  ${okr && st === "full" && next && !activeOn(next, today()) ? `<div class="sec"><p class="tip">Next: ${esc(next.name)}</p><button class="btn p" type="button" data-a="addplan" data-id="${next.id}">Add to Plan</button></div>` : ""}
-  ${planning ? "" : okr ? projectMonth(h) : monthBlock(h)}
-  ${days ? `<div class="sec">${heat(id)}</div>` : ""}
-  <div class="sec">${kv([["Type", okr ? "Project" : "Habit"], okr ? 0 : ["How Often", h.spans && !h.cadence && st === "off" ? "Not set" : CADENCE[cadence(h)][0]], on ? [on.from > today() ? "Starts" : "Started", fmt(on.from, { month: "short", day: "numeric", year: "numeric" })] : 0, h.due ? ["Due", dueText(h)] : 0, part !== undefined ? ["Weight", weightText(part)] : 0, days ? [okr ? "Days Worked" : "Days Done", days] : 0, !okr && days && cadence(h) === "daily" ? ["Streak", `${streak(id, day)} ${streak(id, day) === 1 ? "day" : "days"}`] : 0, finance() && earned(id, day) ? ["Earned", money(earned(id, day))] : 0, prev ? ["Follows", `<button class="lk" type="button" data-h="${prev.id}">${esc(prev.name)}</button>`] : 0, next ? ["Followed By", `<button class="lk" type="button" data-h="${next.id}">${esc(next.name)}</button>`] : 0])}</div>
-  <div class="btns"><button class="btn" type="button" data-edit="${id}">Edit</button></div>`;
-};
-const panelHtml = () => {
-  const x = sel.type === "habit" ? S.habits.find(h => h.id === sel.id) : sel.type === "group" ? S.groups.find(g => g.id === sel.id) : null;
-  return !x ? "" : sel.type === "habit" ? habitPanel(x) : groupPanel(x);
-};
-/* redraw the screen, and the open node sheet if there is one */
-const refresh = () => { render(); if (open && open.type === "node") show(panelHtml(), true); };
-const select = (type, id) => { sel = { type, id }; close(); open = { type: "node" }; show(panelHtml()); render(); };
+const select = (type, id) => { sel = { type, id }; close(); openPage("item"); };
 
-/* ---------- sheets ---------- */
+/* ---------- pickers ---------- */
 /* only the days, always six weeks tall. It stops at the first day, and at today. */
 const calendarSheet = (first, pick) => {
   open = { type: "calendar", first, pick };
   const t = pick ? pick.max : today(), start = pick ? pick.min : firstDay(), now = pick ? pick.now : day, last = `${first.slice(0, 8)}${daysIn(first)}`; let cells = "<i></i>".repeat(parse(first).getDay());
   for (let k = first; k <= last; k = add(k, 1)) cells += `<button type="button" data-day="${k}" aria-pressed="${k === now}" ${k > t || k < start ? "disabled" : ""} aria-label="${fmt(k, { weekday: "long", month: "long", day: "numeric" })}">${+k.slice(8)}</button>`;
-  show(`<div class="mo"><button type="button" data-month="-1" aria-label="Month before" ${first <= start ? "disabled" : ""}>${LEFT}</button><h2><button type="button" data-a="calmonths" aria-label="${fmt(first, { month: "long", year: "numeric" })}. Choose a month">${fmt(first, { month: "long", year: "numeric" })}${DOWN}</button></h2><button type="button" data-month="1" aria-label="Month after" ${last >= t ? "disabled" : ""}>${RIGHT}</button></div>
+  pickBox(`<div class="mo"><button type="button" data-month="-1" aria-label="Month before" ${first <= start ? "disabled" : ""}>${LEFT}</button><h2><button type="button" data-a="calmonths" aria-label="${fmt(first, { month: "long", year: "numeric" })}. Choose a month">${fmt(first, { month: "long", year: "numeric" })}${DOWN}</button></h2><button type="button" data-month="1" aria-label="Month after" ${last >= t ? "disabled" : ""}>${RIGHT}</button></div>
   <div class="cal">${[..."SMTWTFS"].map(x => `<span>${x}</span>`).join("")}${cells}</div>`);
 };
 const monthsSheet = (year, cal, pick) => {
-  open = { type: "months", year, cal, pick }; const first = (pick ? pick.min : firstDay()).slice(0, 7), last = pick ? pick.max.slice(0, 7) : cal ? thisMonth() : nextMonth(), due = pick && !cal;
-  show(`<div class="mo"><button type="button" data-year="${year - 1}" aria-label="Year before" ${year > +first.slice(0, 4) ? "" : "disabled"}>${LEFT}</button><h2>${year}</h2><button type="button" data-year="${year + 1}" aria-label="Year after" ${year < +last.slice(0, 4) ? "" : "disabled"}>${RIGHT}</button></div>
-  <div class="yr">${Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`).map(m => `<button type="button" data-${due ? "due" : cal ? "cm" : "pm"}="${m}" aria-pressed="${m === (due ? pick.now : cal || planMonth)}" ${m < first || m > last ? "disabled" : ""}>${monthName(m)}</button>`).join("")}</div>${due && pick.now ? `<div class="btns"><button class="btn" type="button" data-due="">Remove Due Month</button></div>` : ""}`);
-};
-/* the ? page: how the money is split, worked out from the month on screen */
-const howSheet = () => {
-  open = { type: "how" };
-  const m = planMonth, x = planOpen(m) ? draftOf(m) : pastOf(m), total = x.amount || 100, parts = x.parts.reduce((a, b) => a + b, 0) || 1, one = total / parts, price = v => `${Math.abs(cents(v) - v) > 1e-9 ? "~" : ""}${money(v)}`;
-  const i = x.hs.findIndex((h, j) => isDaily(h) && x.parts[j]), h = x.hs[i], line = (a, b) => `<div class="r two"><span>${a}</span><span>${b}</span></div>`;
-  const step = (n, name, text, rows = "") => `<h3>${n}. ${name}</h3><p>${text}</p>${rows}`, six = (name, by) => `<div class="r six"><span>${name}</span>${WEIGHTS.map(w => `<span>${money(one * w * by)}</span>`).join("")}</div>`;
-  const free = [x.misses.daily && `a daily habit ${x.misses.daily === 1 ? "once" : `${x.misses.daily} times`}`, x.misses.weekly && "a weekly habit once"].filter(Boolean).join(" and ");
-  const example = () => { const days = daysIn(m + "-01"), miss = x.misses.daily, full = days - miss, amount = one * x.parts[i]; return `<div class="r cols"><span>${esc(h.name)}</span></div>${line(weightText(x.parts[i]), `up to ${money(amount)}`)}${line(`${days} days${miss ? `, less ${miss} ${miss === 1 ? "miss" : "misses"}` : ""}`, `${full} days`)}${line("Each time", rate(amount, full))}`; };
-  show(`<div class="shd"><h2>How Money Is Split</h2>${X_BTN}</div><div class="how">
-  ${step(1, "You Set a Total", "It's the most a month can pay.", line(x.amount ? `Total for ${monthName(m)}` : "Say the total is", money(total)))}
-  ${step(2, "Weights Divide It", "A weight of 1×, 2×, or 4× gives an item 1, 2, or 4 parts. Boost adds half again, for up to two items a month. A weight of 0× tracks an item without paying for it.", x.parts.some(Boolean) ? `${line(`All parts in ${monthName(m)}`, +parts.toFixed(1))}${line("One part", price(one))}<div class="r six cols"><span></span>${WEIGHTS.map(w => `<span>${w}×</span>`).join("")}</div>${six("Pays up to", 1)}${six("Boosted", BOOST)}` : "")}
-  ${step(3, "Each Check-Off Earns a Piece", `An item's amount is divided by how often it must be done. ${free ? `You can miss ${free} and still earn all of it.` : "Every time counts."} A project's amount is split over its tasks, or paid when it's finished.`, h && x.parts[i] ? example() : "")}
-  ${step(4, "The Total Is a Limit", "Once an item has earned its amount, more check-offs pay $0.00. Money you don't earn isn't moved to other items. If you remove an item, it keeps what it earned, and what it could still have earned is split among the rest.")}
-  ${step(5, "Weight Is for the Whole Month", "A daily and a monthly habit with the same weight can earn the same in a month. So one monthly check-off pays more than one daily one.")}
-  ${step(6, "A Commitment Locks", "You can commit from 3 days before a month, and change anything through the 3rd. If you commit later, only the days left count, and you can change it until midnight. After that, you can remove items or add new ones to track. One fix a month lets you correct a mistake and recalculates the whole month.")}
-  <p class="m">Payouts are whole cents, so the same habit can pay a cent more on some days.</p></div>`);
+  open = { type: "months", year, cal, pick }; const first = (pick ? pick.min : firstDay()).slice(0, 7), last = pick ? pick.max.slice(0, 7) : cal || tab === "progress" ? thisMonth() : nextMonth(), due = pick && !cal;
+  pickBox(`<div class="mo"><button type="button" data-year="${year - 1}" aria-label="Year before" ${year > +first.slice(0, 4) ? "" : "disabled"}>${LEFT}</button><h2>${year}</h2><button type="button" data-year="${year + 1}" aria-label="Year after" ${year < +last.slice(0, 4) ? "" : "disabled"}>${RIGHT}</button></div>
+  <div class="yr">${Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`).map(m => `<button type="button" data-${due ? "due" : cal ? "cm" : "pm"}="${m}" aria-pressed="${m === (due ? pick.now : cal || (tab === "progress" ? dashMonth : planMonth))}" ${m < first || m > last ? "disabled" : ""}>${monthName(m)}</button>`).join("")}</div>${due && pick.now ? `<div class="btns"><button class="btn" type="button" data-due="">Remove Due Month</button></div>` : ""}`);
 };
 /* Names stay on one line: 24 characters, and no wider than the narrowest list has room for. */
 const NAME_MAX = 24, NAME_WIDTH = 165, pen = document.createElement("canvas").getContext("2d");
 const nameWidth = t => { pen.font = '400 17px "Archivo Narrow","Arial Narrow",Arial,sans-serif'; return pen.measureText(t).width; };
 const nameLeft = t => Math.max(0, Math.min(NAME_MAX - t.length, Math.floor((NAME_WIDTH - nameWidth(t)) / 6.5)));
-const allTimeSheet = () => {
-  open = { type: "alltime" }; const n = loggedDays().length;
-  show(`<div class="shd"><h2>All Time</h2>${X_BTN}</div><div class="sh"><h3>Activity</h3><span>${n} ${n === 1 ? "day" : "days"} with a check-off</span></div>${heat(null, true, weekLine, true)}`);
-};
-const payoutSheet = keep => {
-  open = { type: "payouts" }; const now = thisMonth(), months = [], paid = S.paid || {};
-  for (let m = (earnDays()[0] || today()).slice(0, 7); m <= now; m = add(m + "-28", 7).slice(0, 7)) if (m === now || earnedIn(m) >= 0.005 || paid[m]) months.unshift(m);
-  const due = months.filter(m => m !== now).reduce((t, m) => t + owed(m), 0);
-  show(`<div class="shd"><h2>Payouts</h2>${X_BTN}</div><p class="tip">Check off a month once you have paid yourself. Then it's locked for good. ${due ? `${money(due)} to pay.` : months.length > 1 ? "Every month is paid." : ""}</p>
-  <ul class="ml pay">${months.map(m => { const left = owed(m), p = paid[m], label = fmt(m + "-01", { month: "long", year: "numeric" });
-    return `<li>${m === now ? `<span class="mk"></span>` : `<button type="button" class="mk" data-paid="${m}" aria-pressed="${!left}" aria-label="Paid: ${label}">${bx(!left)}</button>`}<span class="tn">${label}</span><span class="sub">${m === now ? "So far" : !p ? payable(m) ? "" : `Ready ${short(add(closesOn(m), 1))}` : left ? `${money(left)} to pay` : `Paid ${short(p.on)}`}</span><span>${money(earnedIn(m))}</span></li>`; }).join("")}</ul>`, keep);
-};
-/* a paid month can never change again, so ask first, and only once its last week is over */
+/* A paid month locks after 3 days, so ask first, and only once its last week is over. Until then, asking again offers to unlock it. */
 const askPay = m => {
+  if (undoUntil(m)) return askTitled(`Unlock ${monthName(m)}?`, "You can mark it as paid again later.", "Unlock", () => { unpay(m); render(); });
   if (!owed(m)) return paidOn(m) ? saysPaid(m) : undefined;
   if (!payable(m)) return toast(`${monthName(m)}'s last week ends ${short(closesOn(m))}.`);
-  ask(`Mark ${money(owed(m))} for ${monthName(m)} as paid? This locks ${monthName(m)} for good.`, "Mark Paid", () => { payMonth(m); settle(); if (open && open.type === "payouts") payoutSheet(true); });
+  askTitled(`Mark ${monthName(m)} as Paid?`, `${(S.paid || {})[m] ? `${money(owed(m))} is left to pay.` : `You earned ${money(owed(m))}.`} This locks after ${short(add(today(), UNDO_PAID))}.`, "Mark Paid", () => { payMonth(m); render(); });
 };
 /* ---------- notifications: each goes away once it is handled ---------- */
 /* { id: first day it may show again }, kept on this device */
@@ -1199,8 +1336,7 @@ const NEVER = "9999-12-31";
 const NEWS = [
   { id: "settings", title: "New: More in Settings", text: "Add your name, choose your reminders, undo an import, or export a spreadsheet.", act: "settings", label: "Open Settings" },
   { id: "punch", title: "New: Punch Card and Plan", text: "Punch Card holds your holes for the day. Plan sets the month, with weights of 1×, 2×, and 4×, and All Items is where you add and edit everything. Light and dark moved to Settings.", act: "plan", label: "Open Plan" },
-  { id: "weekday", title: "New: By Weekday", text: "See which days you miss most. The link is under Activity, in Dashboard.", act: "weekday", label: "Open" },
-  { id: "payouts", title: "New: Payouts", text: "Check off each month once you have paid yourself.", act: "payouts", label: "Open", if: finance }
+  { id: "dashboard", title: "New: Dashboard", get text() { return finance() ? "Progress shows your month, Trends shows your past year, and Payouts is where you mark what you've paid yourself." : "Progress shows your month, and Trends shows your past year."; }, act: "progress", label: "Open Dashboard" }
 ];
 const notices = () => {
   const t = today(), list = [], off = snoozed(), first = loggedDays()[0], last = pref("backed"), last12 = Array.from({ length: 12 }, (_, i) => add(t.slice(0, 8) + "15", -30 * (i + 1)).slice(0, 7));
@@ -1213,14 +1349,8 @@ const notices = () => {
   NEWS.filter(x => !x.if || x.if()).forEach(x => list.push({ ...x, no: `data-got="${x.id}">Got It`, yes: `data-got="${x.id}" data-a="${x.act}">${x.label}` }));
   return list.filter(x => !(off[x.id] > t) && reminds((/^(plan|pay|backup)/.exec(x.id) || ["news"])[0]));
 };
-const paintBell = () => { const n = notices().length, b = $(".bell"); b.hidden = !n || !!PAGES[tab]; b.setAttribute("aria-label", `Notifications: ${n}`); };
-const noticeSheet = keep => {
-  const list = notices(); if (!list.length) return close(); open = { type: "notices" };
-  show(`<div class="shd"><h2>Notifications</h2>${X_BTN}</div>${list.map(x => `<div class="note" id="note-${x.id}"><h3>${x.title}</h3><p class="tip">${x.text}</p><div class="btns"><button class="btn" type="button" ${x.no || `data-later="${x.id}">Not Now`}</button><button class="btn p" type="button" ${x.yes}</button></div></div>`).join("")}`, keep);
-};
-/* after anything that can settle a notification */
-const settle = () => { render(); if (open && open.type === "notices") noticeSheet(true); };
-const backedUp = action => { markUse(action); pref("backed", today()); settle(); };
+const paintBell = () => { const n = notices().length, b = $(".bell"); b.hidden = !n || !!PAGES[tab] || !!shownItem(); b.setAttribute("aria-label", `Notifications: ${n}`); };
+const backedUp = action => { markUse(action); pref("backed", today()); render(); };
 /* ---------- actions ---------- */
 const backup = () => JSON.stringify(S, null, 1);
 /* shared as .txt because some phones refuse to share .json */
@@ -1284,25 +1414,6 @@ const toastBox = $("#toast"); let toastTimer = 0;
 /* Reaching a goal opens a short congratulations, once: per day for the daily goal, per month for the others. Unchecking and checking again stays quiet. */
 const cheered = () => (pref("cheered") || "").split(" ").filter(Boolean);
 const bestStreak = () => { let best = 0, n = 0, last = ""; loggedDays().forEach(k => { n = last && add(last, 1) === k ? n + 1 : 1; best = Math.max(best, n); last = k; }); return best; };
-const celebrate = goals => {
-  if (!cheers()) return false;
-  const month = fmt(day, { month: "long" }), m = monthStats(day), s = dayStats(day), days = n => `${n} ${n === 1 ? "day" : "days"}`;
-  const GOALS = {
-    month: ["Full Amount Earned", `You earned all ${money(m.pool)} for ${month}.`],
-    projects: ["Projects Complete", "Every active project is finished."],
-    kept: [`${month} Complete`, `Every weekly and monthly habit is done for ${month}.`],
-    count: [day === today() ? "Today Complete" : `${fmt(day, { weekday: "long" })} Complete`, s.of === 1 ? "Your daily habit is done." : `All ${s.of} daily habits are done.`]
-  };
-  const seen = cheered(), mark = g => `${g}:${g === "count" ? day : day.slice(0, 7)}`, hit = Object.keys(GOALS).filter(g => goals.includes(g) && !seen.includes(mark(g))); if (!hit.length) return false;
-  pref("cheered", [...seen, ...hit.map(mark)].slice(-100).join(" "));
-  let full = 0; for (let k = day.slice(0, 8) + "01"; k <= day; k = add(k, 1)) { const hs = habitsOn(k).filter(isDue(k)); if (hs.length && hs.every(h => done(k, h.id))) full++; }
-  const now = streak(), best = bestStreak(), all = loggedDays().reduce((t, k) => t + LINES.done[1](k), 0);
-  const facts = [["Best streak", now >= best ? "This one" : days(best)], [`Full days in ${month}`, full], ["Done all time", all.toLocaleString("en-US")], finance() && m.pool ? [`Earned in ${month}`, money(m.got)] : 0];
-  onYes = null; dialog.className = "cheer";
-  dialog.innerHTML = `${S.me ? `<p>Nice work, ${esc(S.me)}.</p>` : ""}<h2>${GOALS[hit[0]][0]}</h2><p class="big"><b>${now}</b> day streak</p>${hit.map(g => `<p class="tip">${GOALS[g][1]}</p>`).join("")}${kv(facts)}<div class="btns"><button class="btn" type="button" data-a="progress">See Dashboard</button><button class="btn p" type="button" data-a="no">Keep Going</button></div>`;
-  if (!dialog.open) dialog.showModal();
-  return true;
-};
 dialog.addEventListener("click", e => { if (e.target === dialog && dialog.className === "cheer") dialog.close(); }); /* a tap outside closes it */
 const toast = (text, action, label) => { toastBox.innerHTML = `<span>${esc(text)}</span>${action ? `<button class="lk" type="button" data-a="${action}">${esc(label)}</button>` : ""}`; toastBox.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastBox.hidden = true; }, 5000); };
 const toggle = (id, again) => {
@@ -1312,13 +1423,13 @@ const toggle = (id, again) => {
   if (at && at !== day && !again) return select("habit", id);
   const a = S.log[day] || (S.log[day] = []), i = a.indexOf(id), before = fullBars();
   i < 0 ? a.push(id) : a.splice(i, 1); if (!a.length) delete S.log[day]; save();
-  cheer = fullBars().filter(k => !before.includes(k)); refresh();
+  cheer = fullBars().filter(k => !before.includes(k)); render();
   const h = S.habits.find(x => x.id === id);
   if (!celebrate(cheer) && i < 0 && !isOkr(h) && home(h, day) !== day.slice(0, 7)) toast(countsToward(h));
   cheer = [];
 };
 /* every change to a project goes through here, so a bar that fills gets its shine */
-const change = (id, edit) => { if (refuse()) return; const before = fullBars(); edit(S.habits.find(h => h.id === id)); save(); cheer = fullBars().filter(k => !before.includes(k)); refresh(); celebrate(cheer); cheer = []; };
+const change = (id, edit) => { if (refuse()) return; const before = fullBars(); edit(S.habits.find(h => h.id === id)); save(); cheer = fullBars().filter(k => !before.includes(k)); render(); celebrate(cheer); cheer = []; };
 /* a task or project finished in a paid month stays finished */
 const settled = (k, on) => on && !!k && paidOn(k.slice(0, 7)) && saysPaid(k.slice(0, 7));
 const toggleTask = (id, task) => { const t = S.habits.find(h => h.id === id).tasks.find(x => x.id === task); return settled(t.done, taskDone(t, day)) || change(id, h => { const t = h.tasks.find(x => x.id === task); if (taskDone(t, day)) delete t.done; else t.done = day; }); };
@@ -1343,7 +1454,7 @@ const setStart = (h, from) => {
 };
 /* a paused habit stops counting today, unless it is already done today */
 const endSpan = (h, to) => { h.spans = (h.spans || [{ from: h.created }]).map(p => p.to ? p : { ...p, to }).filter(p => p.from <= p.to); };
-const flipFinance = on => { if (on) delete S.finance; else S.finance = false; save(); settle(); };
+const flipFinance = on => { if (on) delete S.finance; else S.finance = false; save(); render(); };
 document.addEventListener("click", e => {
   const b = e.target.closest("button,[data-day]");
   if (menu) {
@@ -1351,9 +1462,9 @@ document.addEventListener("click", e => {
     if (b && b.dataset.set !== undefined) { const k = menu; closeMenu(); return setOn(k, b.dataset.set); } if (b && b.dataset.often !== undefined) often = b.dataset.often; if (miss) setDraft(planMonth, { misses: { ...draftOf(planMonth).misses, [menu]: +miss } });
     return closeMenu();
   }
-  if (!b) { if (e.target === scrim) close(); return; }
+  if (!b) return;
   const d = b.dataset;
-  if (d.week) return readWeek(b);
+  if (d.week) return readWeek(b, true);
   if (typing) { const was = typing, task = e.target.closest("#newtask"), adds = task && e.target.closest("button"); typing = ""; doneTyping(was); if (adds) { e.preventDefault(); addTask1(); } render(); if (task) { $("[name=newtask]").focus(); return; } }
   if (onForm() && (d.tab || d.a === "back")) return leaveForm(() => d.tab ? goTab(d.tab) : closePage());
   if (d.pick === "kind") return setKind(d.v);
@@ -1368,15 +1479,18 @@ document.addEventListener("click", e => {
   if (d.flip === "finance") return flipFinance(!finance());
   if (d.flip === "cheer") { pref("cheers", cheers() ? "off" : ""); return render(); }
   if (d.flip) { const all = muted(); pref("muted", (all.includes(d.flip) ? all.filter(x => x !== d.flip) : [...all, d.flip]).join(" ")); return render(); }
-  if (d.pick === "line") {
-    line = d.v; pref("line", line); render(); if (!open) return;
-    const at = sheet.querySelector(".hms").scrollLeft, y = sheet.scrollTop; allTimeSheet(); sheet.querySelector(".hms").scrollLeft = at; sheet.scrollTop = y; return;
-  }
+  if (d.pick === "dash") { dash = d.v; render(); return window.scrollTo(0, 0); }
+  if (d.pick === "span") { allTime = d.v === "all"; return render(); }
+  if (d.dm) { dashMonth = d.dm === "0" ? null : add(dashMonth + (d.dm > 0 ? "-28" : "-01"), d.dm > 0 ? 7 : -1).slice(0, 7); return render(); }
   if (d.tab) return goTab(d.tab);
   if (d.pick === "plan") { planView = d.v; reordering = false; return render(); }
   if (d.pick === "show") { shown = d.v; return render(); }
   if (d.pick === "level") { level = d.v; const top = $("#plist"), stuck = topOf(top) < 122; render(); if (stuck) window.scrollBy(0, topOf($("#plist")) - 122); return; }
   if (d.pick === "theme") return setTheme(d.v === "auto" ? "" : d.v), render();
+  if (d.only) { only = d.only; return render(); }
+  if (d.unit) { unit = d.unit; return render(); }
+  if (d.bar) return readBar(b);
+  if (d.pm && tab === "progress") { dashMonth = d.pm; close(); return render(); }
   if (d.pm) { planMonth = d.pm; close(); return render(); }
   if (d.year) return monthsSheet(+d.year, open.cal, open.pick);
   if (d.cm) return calendarSheet(`${d.cm}-01`, open.pick);
@@ -1389,14 +1503,15 @@ document.addEventListener("click", e => {
     const v = d.v === "boost" ? on ? weightIn(was) : was * BOOST : +d.v * (on ? BOOST : 1);
     setDraft(planMonth, { parts: { ...((S.drafts || {})[planMonth] || {}).parts, [d.wt]: v } }); return render();
   }
-  if (d.stage) { stage(planMonth, d.stage); return refresh(); }
-  if (d.later) { snooze(d.later, add(today(), 7)); return settle(); }
-  if (d.got) { snooze(d.got, NEVER); settle(); if (!d.a) return; }
+  if (d.stage) { stage(planMonth, d.stage); return render(); }
+  if (d.later) { snooze(d.later, add(today(), 7)); return render(); }
+  if (d.got) { snooze(d.got, NEVER); render(); if (!d.a) return; }
   if (d.paid) return askPay(d.paid);
   if (d.check) return toggle(d.check, true);
   if (d.task) return toggleTask(d.of, d.task);
   if (d.untask) return ask("Remove this task? Earlier days keep it.", "Remove", () => removeTask(d.of, d.untask));
   if (d.finish) return finish(d.finish);
+  if (d.h && tab === "progress") { dashItem = d.h; dashAt = window.scrollY; render(); return window.scrollTo(0, 0); }
   if (d.h) return select("habit", d.h);
   if (d.g) return select("group", d.g);
   if (d.day) { day = d.day; tab = "today"; unlocked = null; if (open) close(); render(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
@@ -1404,26 +1519,28 @@ document.addEventListener("click", e => {
   if (d.go) { day = add(day, +d.go); if (day > today()) day = today(); if (day < firstDay()) day = firstDay(); unlocked = null; return render(); }
   if (d.edit) return openItem("habit", d.edit);
   if (d.gedit) return openItem("group", d.gedit);
-  if (d.arch) { const kind = d.kind || "habit"; return ask(`Archive this ${kind}? Its history stays, and you can restore it from All Items, in Plan.`, "Archive", () => { sel = {}; if (onForm()) onPage.sheet = null; setArch(d.arch, kind, true); if (onForm()) closePage(); else close(); toast("Archived."); }); }
+  if (d.arch) { const kind = d.kind || "habit"; return ask(`Archive this ${kind}? Its history stays, and you can restore it from All Items, in Plan.`, "Archive", () => { sel = {}; if (onForm()) onPage.over = null; setArch(d.arch, kind, true); if (onForm()) closePage(); else close(); toast("Archived."); }); }
   if (d.unarch) { setArch(d.unarch, d.kind || "habit", false); const h = S.habits.find(x => x.id === d.unarch); if (h) { const g = S.groups.find(x => x.id === h.groupId); if (g && g.archived) setArch(g.id, "group", false); }
     const g = S.groups.find(x => x.id === (h ? h.groupId : d.unarch)), p = g && parentOf(g); if (p && p.archived) setArch(p.id, "group", false); return close(); }
   switch (d.a) {
     case "yes": { const f = onYes; onYes = null; dialog.close(); if (f) f(); return; }
     case "no": return dialog.close();
-    case "close": return close();
     case "clearfind": find = ""; render(); return $("#find").focus({ preventScroll: true });
     case "order": reordering = !reordering; if (reordering) { find = ""; often = ""; shown = "all"; level = "item"; } return render();
     case "settings": return goTab("settings");
     case "plan": planMonth = d.m || thisMonth(); planView = "month"; return goTab("month");
     case "addplan": planMonth = thisMonth(); stage(planMonth, d.id); planView = "month"; goTab("month"); return toast(phase(planMonth) === "locked" ? "Commit the change to track it." : "Added to the draft. Commit to keep it.");
-    case "months": return monthsSheet(+planMonth.slice(0, 4));
-    case "how": planMonth = planMonth || thisMonth(); return howSheet();
+    case "months": return monthsSheet(+(tab === "progress" ? dashMonth : planMonth).slice(0, 4));
+    case "how": planMonth = planMonth || thisMonth(); return openPage("split");
     case "typed": return;
     case "additem": return addIt();
     case "delete": return ask(`Delete ${onIt().name}? This can't be undone.`, "Delete", erase1, true);
     case "guide": return openPage("guide");
     case "about": return openPage("about");
     case "back": return closePage();
+    case "flame": return streakSheet();
+    case "trends": dialog.close(); return openDash("trends");
+    case "itemback": return closeItem();
     case "csv": return exportCsv();
     case "undo": return ask(`Put back your data from before the ${short(undoable().on)} import? Anything you added or punched since then will be removed.`, "Undo Import", undoImport);
     case "paidday": return saysPaid(day.slice(0, 7));
@@ -1436,18 +1553,16 @@ document.addEventListener("click", e => {
       if (finance() && !x.amount) { toast("Set a total first."); return typeIn("total"); }
       const fixed = x.how === "fix"; if (x.how === "new" && today() < opensOn(planMonth)) return; commit(planMonth); save(); render(); if (fixed) toast(`${monthName(planMonth)} is fixed and locked again.`); return;
     }
-    case "progress": dialog.close(); return goTab("progress");
-    case "alltime": return allTimeSheet();
-    case "payouts": return payoutSheet();
-    case "weekday": return weekdaySheet();
-    case "notices": return noticeSheet();
+    case "progress": dialog.close(); return openDash("month");
+    case "payouts": return openDash("payouts");
+    case "notices": return openPage("notices");
     case "calmonths": return monthsSheet(+open.first.slice(0, 4), open.first.slice(0, 7), open.pick);
     case "calendar": return calendarSheet(day.slice(0, 8) + "01");
     case "month": case "projects": view = d.a === "month" ? "week" : "projects"; pref("view", view); return goTab("today");
     case "newhabit": return openItem("habit", null, d.k === "okr");
     case "newgroup": return openItem("group");
-    case "unlock": if (paidOn(day.slice(0, 7))) return saysPaid(day.slice(0, 7)); unlocked = day; return refresh();
-    case "lock": unlocked = null; return refresh();
+    case "unlock": if (paidOn(day.slice(0, 7))) return saysPaid(day.slice(0, 7)); unlocked = day; return render();
+    case "lock": unlocked = null; return render();
     case "today": day = today(); unlocked = null; return render();
     case "share": return share();
     case "export": return download(backup(), `habits-${today()}.json`, () => backedUp("export"));
@@ -1463,17 +1578,14 @@ document.addEventListener("click", e => {
     }, true);
   }
 });
-/* The page behind a sheet, dialog, or menu stays still. Hiding its scroll bar would shift the page, so scrolling is stopped instead. */
+/* The page behind a dialog or menu stays still. Hiding its scroll bar would shift the page, so scrolling is stopped instead. */
 const holdPage = e => {
-  if ((sheet.hidden && !dialog.open && !menu) || e.ctrlKey || (e.touches && e.touches.length > 1)) return; /* two fingers zoom */
+  if ((!dialog.open && !menu) || e.ctrlKey || (e.touches && e.touches.length > 1)) return; /* two fingers zoom */
   const list = menu && e.target.closest(".menu"); if (list && list.scrollHeight > list.clientHeight) return;
-  const inside = !dialog.open && sheet.contains(e.target);
-  if (!inside || (sheet.scrollHeight <= sheet.clientHeight && !e.target.closest(".hms,textarea"))) e.preventDefault();
+  e.preventDefault();
 };
 ["wheel", "touchmove"].forEach(x => document.addEventListener(x, holdPage, { passive: false }));
-/* a mouse cannot swipe and there is no scroll bar, so in the sheet its wheel moves the charts sideways */
-sheet.addEventListener("wheel", e => { const x = e.target.closest(".hms"); if (x && x.scrollWidth > x.clientWidth && !e.deltaX) { x.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
-document.addEventListener("pointerover", e => { if (e.pointerType !== "mouse") return; const b = e.target.closest("[data-week]"); if (b || $("[data-week].at")) readWeek(b); });
+document.addEventListener("pointerover", e => { if (e.pointerType !== "mouse" || $("[data-week].held")) return; const b = e.target.closest("[data-week]"); if (b || $("[data-week].at")) readWeek(b); });
 document.addEventListener("input", e => {
   const x = e.target;
   if (x.id === "find") { find = x.value; $("[data-a=clearfind]").hidden = !find; return paintPlan(); }
@@ -1486,8 +1598,6 @@ document.addEventListener("input", e => {
   if (x.name === "note") { draft = { day }; saveNote(x); }
   if (x.name === "task") taskDraft = { id: x.form.dataset.id, text: x.value };
 });
-/* a field that needs fixing may be folded away */
-sheet.addEventListener("invalid", e => { const d = e.target.closest("details"); if (d) d.open = true; }, true);
 document.addEventListener("change", e => {
   if (e.target.name === "note") { draft = null; return; } /* already saved */
   if (e.target.name === "total") { const x = planData(); e.target.value = x.amount ? money(x.amount) : ""; return; } /* not redrawn, so the tap that ends the typing still lands */
@@ -1524,12 +1634,12 @@ document.addEventListener("keydown", e => {
   if (typing && e.target.name === typing && ["Enter", "Escape"].includes(e.key)) { const was = typing; e.preventDefault(); typing = ""; doneTyping(was); render(); if (was === "group") return; return $(`[data-field=${was}]`).focus(); }
   if (menu && e.key === "Escape") return closeMenu();
   if (menu && ["ArrowDown", "ArrowUp"].includes(e.key)) { e.preventDefault(); const x = document.activeElement, to = e.key === "ArrowDown" ? x.nextElementSibling : x.previousElementSibling; if (to && x.dataset.miss) to.focus(); return; }
-  if (e.key !== "Escape" || dialog.open) return; if (!sheet.hidden) close(); else if (onForm()) { e.preventDefault(); leaveForm(closePage); } else if (PAGES[tab]) closePage(); });
+  if (e.key !== "Escape" || dialog.open) return; if (onForm()) { e.preventDefault(); leaveForm(closePage); } else if (PAGES[tab]) closePage(); else if (shownItem()) closeItem(); });
 /* move to the new day at midnight, or on return to the app. A note being typed keeps its day open. */
 const newDay = () => {
   const t = today(); if (t === lastToday) return;
   if (day === lastToday) { if (draft && draft.day === day) unlocked = day; else { day = t; unlocked = null; } }
-  lastToday = t; catchUp(); save(); refresh();
+  lastToday = t; catchUp(); save(); render();
 };
 const atMidnight = () => { const d = new Date(); setTimeout(() => { newDay(); atMidnight(); }, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d + 50); };
 atMidnight();
@@ -1544,7 +1654,7 @@ if (fresh || S.sample) fetch("starter.json").then(r => r.ok ? r.json() : null).t
 if ("serviceWorker" in navigator && location.protocol === "https:" && !location.hostname.endsWith("claude.ai")) {
   /* an installed app can stay open for days, so look for an update on each return and reload once it is ready, but never while something is open or half typed */
   const sw = navigator.serviceWorker; let had = !!sw.controller, ready = false, reg;
-  const swap = () => { if (ready && !draft && sheet.hidden && !dialog.open) location.reload(); };
+  const swap = () => { if (ready && !draft && !PAGES[tab] && !dialog.open) location.reload(); };
   sw.addEventListener("controllerchange", () => { ready = had; had = true; swap(); });
   document.addEventListener("visibilitychange", () => { swap(); if (!document.hidden && reg) reg.update().catch(() => {}); });
   sw.register("sw.js").then(r => { reg = r; }).catch(() => {});

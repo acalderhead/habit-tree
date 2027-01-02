@@ -4,11 +4,11 @@ Nothing here is a commitment. Ideas get written down as they come up and stay he
 
 ## To settle in the redesign
 
-The new look is in the app on the `design-updates` branch, not on the live site. Punch Card is approved apart from the first item below and the goal popover. Settings is approved apart from its help pages and the erase question, both below. Plan is approved, including All Items, adding and editing, and committing to a month, apart from the last look below.
+The new look is in the app on the `design-updates` branch, not on the live site. Punch Card, Plan, and the Dashboard are approved, along with the page each item opens. Settings is approved apart from its help pages and the erase question, both below.
 
-The order from here: take a last look at Plan, review the Dashboard, review the icons along the top and what each opens, update How It Works and About, brainstorm more ideas, build the ones that help or are easy, set up sign-in and storage, run the simulated users, review the code, then go live.
+The order from here: review the icons along the top and what each opens, starting with notifications, update How It Works and About, brainstorm more ideas, build the ones that help or are easy, set up sign-in and storage, run the simulated users, review the code, then go live.
 
-- **Sign off on individual items.** In both Punch Card and Plan. Not reviewed yet.
+- **Notifications.** The view is in place. Settle what each one says and when it shows, and color the bell's dot by the most serious one waiting.
 - **How It Works and About.** Both are drafts. Review them once they are better written.
 - **The erase question.** Review its popover beside the app's other questions, such as archiving, importing, and marking a month as paid, so they all look and work alike.
 - **Anything else.** Look over Plan once more for what this list misses.
@@ -24,16 +24,28 @@ Then the last two steps, in this order, so the code that gets reviewed is the co
 - **Simulated users.** Claude plays a few different people using the app over a couple of simulated months and writes down each one's thoughts as they go: what they want to do, what did not work as expected, and what they try next. Look for problems people get past on their own over time, problems they never get past, and anything that takes too many taps. Fix what it finds.
 - **Code review.** The owner reads every file before the first numbered version goes live.
 
+### Beta testing on a phone
+
+The tests only simulate touch in Chromium, so these need a real phone. Add to the list whenever something can't be checked any other way.
+
+- **Tapping away in Trends.** Tap a week in By Week, then tap blank space or plain text. The crosshair goes away and the note returns to its default. Try this on an iPhone first, because iPhones can ignore taps on anything that isn't a button.
+- **Scrolling with a week held.** Scroll up, down, and sideways. The week stays held, because only a tap lets go.
+- **Hitting the right week.** Each week is a narrow target. Check that a finger lands on the one it meant to.
+- **Popovers in the middle.** Open and close the streak. It fades in over a dim, blurred page and fades back out. An older phone may show and hide it at once, which is fine.
+- **Installing.** Add the app to the home screen on both an iPhone and an Android phone, then check the layout and that it opens without a connection.
+
 ## Open
 
-- **Guided tour.** On first use, a popover highlights one icon or card at a time and explains it. Build it near the end of the first final draft, once the other screens are done, since each change to a screen changes the tour. It needs a way to skip it and to replay it from Settings, under Help.
+- **Guided tour.** On first use, a popover highlights one icon or card at a time and explains it. Build it near the end of the first final draft, once the other screens are done, since each change to a screen changes the tour. It can be left at any point. However it ends, finished or left early, the last step shows where to find it again: in Settings, under Help. While it runs, the screens show sample data, so a new person sees what the app looks like once it is in use. The sample never mixes with their own data and is gone when the tour ends.
+- **Keep the row of views in sight.** Punch Card, Plan, and the Dashboard each have a row of views under the date, which scrolls away. Keep it at the top of the screen while scrolling. Quick to add and quick to remove, so try it once more of the app is settled. Moving the row to the bottom, above the tabs, was considered and turned down: it is easier to mistap, takes space from every screen, and would come and go, since Settings has no views.
 - **Achievements page.** Collect milestones in one place, such as streaks, first steps from the guided tour (adding a first item, for example), and others still to be chosen. The goal popover already shows streaks and totals, so the page could keep a record of those moments.
 - **Retire or rethink suggestions.** When a habit has met its goal three months in a row, suggest retiring it. When one is missed consistently, suggest a new approach to the goal. The next month's draft, in Plan, is the natural place for both. Undecided: how many misses count as consistent.
 - **Easter egg.** Hide a small surprise in the app. What it is and how to find it are still to be decided.
 - **Settle on releases.** Once the design settles, move to numbered versions, with one branch per change and a short list of what changed. Work already happens on its own branch, and the live site changes only on request. The version number today is internal and shows only in About.
 - **Items that count either way.** Let one item be met by any of several things, so doing this, that, or both counts toward it.
 - **Set an amount by hand.** Type what one item can pay in a month, in place of the amount its weight gives it. Undecided: whether the other items share what is left, so the month still adds up to its total, or the total changes.
-- **Redesign the goal popover.** Rework what appears when everything is checked off. Wait until the app is nearly finished, when it is clearer which figures matter.
+- **Smoother transitions between views.** Moving between tabs and views is an instant swap today. Improve how one gives way to the next.
+- **When the goal popover appears.** It's now the same popover as the streak, with its own note. Rethink what opens it: today it's finishing the daily habits, the weekly and monthly ones, every project, or the month's full amount.
 - **Typography recap.** Review every type style and size in the app, then cut and even them out.
 - **Monthly picks for project tasks.** Choose which tasks to finish each month, so the projects bar counts only those. Tasks not finished ask whether to carry over.
 - **Feedback and bug reports.** One place, such as a link in Settings, to send the creator a suggestion or report a bug by email. A bug report could fill in the app version, the device, and the screen it happened on, and never the person's habits or amounts. The person sees everything before it is sent. The Cloudflare Worker planned for accounts passes the message on, which keeps the address private, so this waits for it.
